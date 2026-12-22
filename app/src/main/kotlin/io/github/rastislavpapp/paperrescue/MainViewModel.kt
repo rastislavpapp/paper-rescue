@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -18,8 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rastislavpapp.paperrescue.coloringpage.toColoringPage
-import io.github.rastislavpapp.paperrescue.common.PageExporter
-import io.github.rastislavpapp.paperrescue.common.PictureReader
+import io.github.rastislavpapp.paperrescue.common.ImageExporter
+import io.github.rastislavpapp.paperrescue.common.ImageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,10 +34,10 @@ private const val A4_LONG_SIDE_AT_300_DPI = 3508
 sealed interface Screen {
     data object Start : Screen
     data object Converting : Screen
-    data class Result(val page: Bitmap) : Screen
+    data class Result(val image: Bitmap) : Screen
 }
 
-/** Holds what is on screen, so that turning the phone does not lose the page. */
+/** Holds what is on screen, so that turning the phone does not lose the image. */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     var screen by mutableStateOf<Screen>(Screen.Start)
@@ -48,35 +48,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var message by mutableStateOf<Int?>(null)
         private set
 
-    /** True while a page is being saved or prepared for sharing. */
+    /** True while an image is being saved or prepared for sharing. */
     var busy by mutableStateOf(false)
         private set
 
-    /** True when another app shared the picture, so Back returns to that app. */
+    /** True when another app shared the image, so Back returns to that app. */
     var openedByShare = false
         private set
 
-    private var sharedPictureHandled = false
+    private var sharedImageHandled = false
     private var conversion: Job? = null
 
-    /** Opens a picture shared from another app. Later calls do nothing: the intent outlives a rotation. */
-    fun openSharedPicture(picture: Uri?) {
-        if (sharedPictureHandled) return
-        sharedPictureHandled = true
+    /** Opens an image shared from another app. Later calls do nothing: the intent outlives a rotation. */
+    fun openSharedImage(image: Uri?) {
+        if (sharedImageHandled) return
+        sharedImageHandled = true
         openedByShare = true
-        if (picture == null) message = R.string.open_failed else open(picture)
+        if (image == null) message = R.string.open_failed else open(image)
     }
 
-    fun open(picture: Uri) {
+    fun open(image: Uri) {
         conversion?.cancel()
         screen = Screen.Converting
         conversion = viewModelScope.launch {
-            val page = attempt(R.string.open_failed) {
+            val coloringPage = attempt(R.string.open_failed) {
                 toColoringPage(
-                    PictureReader.read(getApplication(), picture, maxSide = A4_LONG_SIDE_AT_300_DPI)
+                    ImageLoader.load(getApplication(), image, maxSide = A4_LONG_SIDE_AT_300_DPI)
                 )
             }
-            screen = if (page == null) Screen.Start else Screen.Result(page)
+            screen = if (coloringPage == null) Screen.Start else Screen.Result(coloringPage)
         }
     }
 
@@ -85,13 +85,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         screen = Screen.Start
     }
 
-    fun save(page: Bitmap) = whileBusy {
-        val saved = attempt(R.string.save_failed) { PageExporter.saveToGallery(getApplication(), page) }
+    fun save(image: Bitmap) = whileBusy {
+        val saved = attempt(R.string.save_failed) { ImageExporter.saveToGallery(getApplication(), image) }
         if (saved != null) message = R.string.saved
     }
 
-    fun share(page: Bitmap) = whileBusy {
-        attempt(R.string.share_failed) { PageExporter.share(getApplication(), page) }
+    fun share(image: Bitmap) = whileBusy {
+        attempt(R.string.share_failed) { ImageExporter.share(getApplication(), image) }
     }
 
     fun show(@StringRes text: Int) {

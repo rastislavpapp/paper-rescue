@@ -33,7 +33,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- A picture shared from another app. -->
+            <!-- An image shared from another app. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -42,7 +42,7 @@
 
         </activity>
 
-        <!-- Lets the app a page is shared with read that one file. -->
+        <!-- Lets the app an image is shared with read that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

@@ -40,5 +40,5 @@ google-services.json
 # build time. The project only needs JDK 17+.
 gradle/gradle-daemon-jvm.properties
 
-# Test pictures for the conversion, kept on this computer only.
+# Test images for the conversion, kept on this computer only.
 samples/
