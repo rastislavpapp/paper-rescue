@@ -42,3 +42,4 @@ gradle/gradle-daemon-jvm.properties
 
 # Test images for the conversion, kept on this computer only.
 samples/
+.test-data/

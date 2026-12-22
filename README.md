@@ -8,8 +8,8 @@ Free and open source. No ads, no login, no generative AI.
 Everything happens on the phone. Images leave it only when you print or share
 them.
 
-**Status:** early. The conversion is still a placeholder that leaves the image
-unchanged.
+**Status:** early. The conversion works best on cartoon characters, and still
+leaves some stray lines.
 
 ## How it is made
 
