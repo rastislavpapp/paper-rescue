@@ -43,3 +43,4 @@ gradle/gradle-daemon-jvm.properties
 # Test images for the conversion. They hold copyrighted characters, and this
 # repo is public.
 samples/
+.test-data/
