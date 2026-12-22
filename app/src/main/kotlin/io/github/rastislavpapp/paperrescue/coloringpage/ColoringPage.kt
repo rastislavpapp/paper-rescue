@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -13,15 +13,15 @@ import android.graphics.Color
 import androidx.core.graphics.createBitmap
 
 /** A placeholder: it does not strip the color yet. */
-fun toColoringPage(picture: Bitmap): Bitmap = onWhiteBackground(picture)
+fun toColoringPage(image: Bitmap): Bitmap = onWhiteBackground(image)
 
-private fun onWhiteBackground(picture: Bitmap): Bitmap {
-    if (!picture.hasAlpha()) return picture
+private fun onWhiteBackground(image: Bitmap): Bitmap {
+    if (!image.hasAlpha()) return image
 
-    val page = createBitmap(picture.width, picture.height)
-    Canvas(page).apply {
+    val coloringPage = createBitmap(image.width, image.height)
+    Canvas(coloringPage).apply {
         drawColor(Color.WHITE)
-        drawBitmap(picture, 0f, 0f, null)
+        drawBitmap(image, 0f, 0f, null)
     }
-    return page
+    return coloringPage
 }

@@ -1,14 +1,14 @@
 # Paper Rescue
 
-An Android app that turns a colored picture into a printed coloring page in a
+An Android app that turns a colored image into a printed coloring page in a
 few taps.
 
 Free and open source. No ads, no login, no generative AI.
 
-Everything happens on the phone. Pictures leave it only when you print or share
+Everything happens on the phone. Images leave it only when you print or share
 them.
 
-**Status:** early. The conversion is still a placeholder that leaves the picture
+**Status:** early. The conversion is still a placeholder that leaves the image
 unchanged.
 
 ## How it is made

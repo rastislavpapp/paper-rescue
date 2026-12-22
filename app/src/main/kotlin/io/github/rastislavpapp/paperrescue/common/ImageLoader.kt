@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,11 +15,11 @@ import android.util.Size
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-object PictureReader {
+object ImageLoader {
 
-    /** Shrinks the picture if either side is longer than [maxSide] pixels. */
-    fun read(context: Context, picture: Uri, maxSide: Int): Bitmap {
-        val source = ImageDecoder.createSource(context.contentResolver, picture)
+    /** Shrinks the image if either side is longer than [maxSide] pixels. */
+    fun load(context: Context, image: Uri, maxSide: Int): Bitmap {
+        val source = ImageDecoder.createSource(context.contentResolver, image)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.shrinkTo(maxSide, info.size)
             decoder.allowReadingPixels()
@@ -35,7 +35,7 @@ object PictureReader {
         )
     }
 
-    /** By default Android may keep the picture in graphics memory, where a conversion cannot read it. */
+    /** By default Android may keep the image in graphics memory, where a conversion cannot read it. */
     private fun ImageDecoder.allowReadingPixels() {
         allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     }

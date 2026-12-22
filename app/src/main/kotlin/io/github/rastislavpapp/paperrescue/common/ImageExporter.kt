@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -28,9 +28,9 @@ import java.util.Locale
 
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
-object PageExporter {
+object ImageExporter {
 
-    fun saveToGallery(context: Context, page: Bitmap) {
+    fun saveToGallery(context: Context, image: Bitmap) {
         val gallery = context.contentResolver
         val folder = "${Environment.DIRECTORY_PICTURES}/${context.getString(R.string.app_name)}"
         val file = gallery.insert(
@@ -42,11 +42,11 @@ object PageExporter {
                 // Hides the file from other apps until it is complete.
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
-        ) ?: throw IOException("The gallery refused a new picture")
+        ) ?: throw IOException("The gallery refused a new image")
 
         try {
             val output = gallery.openOutputStream(file) ?: throw IOException("Cannot write to $file")
-            output.use { writePng(page, it) }
+            output.use { writePng(image, it) }
             val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
             gallery.update(file, complete, null, null)
         } catch (e: Exception) {
@@ -55,12 +55,12 @@ object PageExporter {
         }
     }
 
-    fun share(context: Context, page: Bitmap) {
+    fun share(context: Context, image: Bitmap) {
         val folder = File(context.cacheDir, "shared").apply { mkdirs() }
         deleteOldCopies(folder)
 
         val copy = File(folder, newFileName())
-        copy.outputStream().use { writePng(page, it) }
+        copy.outputStream().use { writePng(image, it) }
         openShareSheet(context, FileProvider.getUriForFile(context, "${context.packageName}.files", copy))
     }
 
@@ -87,10 +87,10 @@ object PageExporter {
         context.startActivity(shareSheet)
     }
 
-    private fun writePng(page: Bitmap, output: OutputStream) {
+    private fun writePng(image: Bitmap, output: OutputStream) {
         val ignoredByPng = 100
-        if (!page.compress(Bitmap.CompressFormat.PNG, ignoredByPng, output)) {
-            throw IOException("Cannot write the page")
+        if (!image.compress(Bitmap.CompressFormat.PNG, ignoredByPng, output)) {
+            throw IOException("Cannot write the image")
         }
     }
 

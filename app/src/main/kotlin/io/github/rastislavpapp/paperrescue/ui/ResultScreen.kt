@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -43,11 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 
-/** The finished page and what to do with it. [page] is null while it is being made. */
+/** The finished image and what to do with it. [image] is null while it is being made. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResultScreen(
-    page: Bitmap?,
+    image: Bitmap?,
     busy: Boolean,
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
@@ -74,18 +74,18 @@ fun ResultScreen(
                 .padding(insets)
                 .padding(16.dp)
         ) {
-            if (page == null) {
+            if (image == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else if (maxWidth > maxHeight) {
-                // A phone on its side has no room for buttons under the page.
+                // A phone on its side has no room for buttons under the image.
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Page(page, Modifier.weight(1f).fillMaxHeight())
-                    Buttons(page, busy, onPrint, onSave, onShare, Modifier.weight(1f))
+                    ResultImage(image, Modifier.weight(1f).fillMaxHeight())
+                    Buttons(image, busy, onPrint, onSave, onShare, Modifier.weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Page(page, Modifier.weight(1f).fillMaxWidth())
-                    Buttons(page, busy, onPrint, onSave, onShare, Modifier.fillMaxWidth())
+                    ResultImage(image, Modifier.weight(1f).fillMaxWidth())
+                    Buttons(image, busy, onPrint, onSave, onShare, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -93,10 +93,10 @@ fun ResultScreen(
 }
 
 @Composable
-private fun Page(page: Bitmap, modifier: Modifier) {
+private fun ResultImage(image: Bitmap, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Image(
-            bitmap = remember(page) { page.asImageBitmap() },
+            bitmap = remember(image) { image.asImageBitmap() },
             contentDescription = stringResource(R.string.coloring_page)
         )
     }
@@ -105,7 +105,7 @@ private fun Page(page: Bitmap, modifier: Modifier) {
 /** All the same rank, in this order. "Add to collection" goes after Print once collections exist. */
 @Composable
 private fun Buttons(
-    page: Bitmap,
+    image: Bitmap,
     busy: Boolean,
     onPrint: (Bitmap) -> Unit,
     onSave: (Bitmap) -> Unit,
@@ -116,9 +116,9 @@ private fun Buttons(
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ResultButton(R.string.print, enabled = true) { onPrint(page) }
-        ResultButton(R.string.save, enabled = !busy) { onSave(page) }
-        ResultButton(R.string.share, enabled = !busy) { onShare(page) }
+        ResultButton(R.string.print, enabled = true) { onPrint(image) }
+        ResultButton(R.string.save, enabled = !busy) { onSave(image) }
+        ResultButton(R.string.share, enabled = !busy) { onShare(image) }
     }
 }
 

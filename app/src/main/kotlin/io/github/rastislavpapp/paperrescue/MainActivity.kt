@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -37,9 +37,9 @@ class MainActivity : ComponentActivity() {
 
     private val model: MainViewModel by viewModels()
 
-    /** The system photo picker. It hands over only the chosen picture, so it needs no permission. */
-    private val pickPicture = registerForActivityResult(PickVisualMedia()) { picture ->
-        if (picture != null) model.open(picture)
+    /** The system photo picker. It hands over only the chosen image, so it needs no permission. */
+    private val pickImage = registerForActivityResult(PickVisualMedia()) { image ->
+        if (image != null) model.open(image)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,10 +51,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Reopening from the recent apps list repeats the old intent, but
-        // access to its picture may be gone by then.
+        // access to its image may be gone by then.
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (intent.action == Intent.ACTION_SEND && !fromRecents) {
-            model.openSharedPicture(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            model.openSharedImage(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
         }
 
         setContent {
@@ -73,18 +73,18 @@ class MainActivity : ComponentActivity() {
                     Screen.Start -> StartScreen(
                         snackbars = snackbars,
                         onColoringPage = {
-                            pickPicture.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                            pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                         },
                         onGitHub = ::openGitHub
                     )
 
                     Screen.Converting, is Screen.Result -> {
-                        BackHandler(onBack = ::leavePage)
+                        BackHandler(onBack = ::leaveResult)
                         ResultScreen(
-                            page = (screen as? Screen.Result)?.page,
+                            image = (screen as? Screen.Result)?.image,
                             busy = model.busy,
                             snackbars = snackbars,
-                            onBack = ::leavePage,
+                            onBack = ::leaveResult,
                             onPrint = ::print,
                             onSave = { model.save(it) },
                             onShare = { model.share(it) }
@@ -95,18 +95,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun leavePage() {
+    private fun leaveResult() {
         if (model.openedByShare) finish() else model.backToStart()
     }
 
     /**
-     * Opens the print dialog. PrintHelper turns the paper to suit the picture,
+     * Opens the print dialog. PrintHelper turns the paper to suit the image,
      * and the system picks the paper size for the phone's region.
      */
-    private fun print(page: Bitmap) {
+    private fun print(image: Bitmap) {
         try {
             PrintHelper(this).apply { scaleMode = PrintHelper.SCALE_MODE_FIT }
-                .printBitmap(getString(R.string.coloring_page), page)
+                .printBitmap(getString(R.string.coloring_page), image)
         } catch (e: RuntimeException) {
             Log.w("PaperRescue", "Cannot print", e)
             model.show(R.string.print_failed)

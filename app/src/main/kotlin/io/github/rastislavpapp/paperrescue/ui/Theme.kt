@@ -1,5 +1,5 @@
 /*
- * Paper Rescue - turns a colored picture into a printed coloring page.
+ * Paper Rescue - turns a colored image into a printed coloring page.
  * Copyright (C) 2026 Rastislav Papp
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -18,7 +18,7 @@ private val Button = Color(0xFF333333)
 private val Text = Color(0xFFEDEDED)
 private val QuietText = Color(0xFFBDBDBD)
 
-/** Grays only: the color comes from the crayons and the pictures. */
+/** Grays only: the color comes from the crayons and the images. */
 private val Colors = darkColorScheme(
     primary = Text,
     onPrimary = Background,

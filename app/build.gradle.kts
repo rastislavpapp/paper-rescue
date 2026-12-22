@@ -81,9 +81,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
-    // FileProvider, for sharing a page with another app.
+    // FileProvider, for sharing an image with another app.
     implementation("androidx.core:core-ktx:1.20.0")
-    // PrintHelper, for sending a picture to the Android print dialog.
+    // PrintHelper, for sending an image to the Android print dialog.
     implementation("androidx.print:print:1.1.0")
 }
 

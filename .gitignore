@@ -40,6 +40,6 @@ google-services.json
 # build time. The project only needs JDK 17+.
 gradle/gradle-daemon-jvm.properties
 
-# Test pictures for the conversion. They hold copyrighted characters, and this
+# Test images for the conversion. They hold copyrighted characters, and this
 # repo is public.
 samples/

@@ -4,7 +4,7 @@
     <string name="github" translatable="false">GitHub</string>
 
     <string name="coloring_page">Coloring page</string>
-    <string name="coloring_page_description">Turn a picture into a page to print and color.</string>
+    <string name="coloring_page_description">Turn an image into outlines to print and color.</string>
 
     <!-- Placeholders: remove before the first release. -->
     <string name="activity_2" translatable="false">Activity 2</string>
@@ -17,10 +17,10 @@
     <string name="share">Share</string>
 
     <string name="saved">Saved</string>
-    <string name="open_failed">This picture could not be opened.</string>
+    <string name="open_failed">This image could not be opened.</string>
     <string name="print_failed">The page could not be printed.</string>
-    <string name="save_failed">The page could not be saved.</string>
-    <string name="share_failed">The page could not be shared.</string>
+    <string name="save_failed">The image could not be saved.</string>
+    <string name="share_failed">The image could not be shared.</string>
     <string name="no_browser">No browser found on this phone.</string>
 
     <string name="menu">Menu</string>

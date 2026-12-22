@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="coloring_page">Omalovánka</string>
-    <string name="coloring_page_description">Z obrázku udělá stránku k vytištění a vybarvení.</string>
+    <string name="coloring_page_description">Z obrázku udělá obrysy k vytištění a vybarvení.</string>
 
     <string name="print">Vytisknout</string>
     <string name="save">Uložit</string>
@@ -10,8 +10,8 @@
     <string name="saved">Uloženo</string>
     <string name="open_failed">Obrázek se nepodařilo otevřít.</string>
     <string name="print_failed">Stránku se nepodařilo vytisknout.</string>
-    <string name="save_failed">Stránku se nepodařilo uložit.</string>
-    <string name="share_failed">Stránku se nepodařilo sdílet.</string>
+    <string name="save_failed">Obrázek se nepodařilo uložit.</string>
+    <string name="share_failed">Obrázek se nepodařilo sdílet.</string>
     <string name="no_browser">V telefonu není žádný prohlížeč.</string>
 
     <string name="menu">Nabídka</string>
