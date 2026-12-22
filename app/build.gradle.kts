@@ -70,9 +70,14 @@ android {
         }
     }
 
+    testOptions {
+        // Lets Robolectric read the app's strings and manifest.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
@@ -85,6 +90,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.20.0")
     // PrintHelper, for sending an image to the Android print dialog.
     implementation("androidx.print:print:1.1.0")
+
+    testImplementation("junit:junit:4.13.2")
+    // Runs Android code on the computer, so the tests need no phone or emulator.
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.7.0")
 }
 
 // Kotlin is compiled by AGP's built-in Kotlin support, so no Kotlin Android

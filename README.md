@@ -18,7 +18,7 @@ makes no AI-generated content.
 
 ## Building
 
-Needs JDK 17 or newer and the Android SDK.
+Needs JDK 21 or newer and the Android SDK.
 
 ```
 ./gradlew assembleDebug

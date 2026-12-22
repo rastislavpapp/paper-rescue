@@ -23,6 +23,8 @@ import io.github.rastislavpapp.paperrescue.common.ImageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -121,6 +123,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Cancelled work can still fail, but nobody is waiting for it anymore.
+            currentCoroutineContext().ensureActive()
             Log.w(TAG, "Failed", e)
             message = failure
             null
