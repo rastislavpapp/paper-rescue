@@ -3,14 +3,13 @@
 Findings from December 2026, and where to pick up. Version C below is what the app does, in plain
 Kotlin: start at `toColoringPage` in `coloringpage/ColoringPage.kt`.
 
-## Current state (22 December 2026)
+## Current state (23 December 2026)
 
-- **Done**: version C is ported to Kotlin and the app uses it. The JavaScript prototype is deleted.
-- **Checked**: same pixels as the prototype on all four images, all tests pass, the debug app builds.
-- **Not checked**: anything on a phone, including speed and memory. No images beyond those four.
-- **Not committed**: all of it sits as uncommitted changes on `initial-setup` in the normal project
-  folder: the code, the tests, this document, and small edits to `README.md` and `.gitignore`.
-- **Continue with**: "Next step" below.
+- **Done**: version C in Kotlin, with twig removal and curve smoothing ported from VectorCraft,
+  and only pupils and similar small areas left solid black.
+- **Checked**: by eye on fourteen images; all tests pass, the debug app builds.
+- **Not checked**: anything on a phone, including speed and memory.
+- **Continue with**: "Next step" below, starting with background clutter.
 
 The code is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloringpage/`:
 
@@ -19,16 +18,23 @@ The code is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloring
 | `ColoringPage.kt` | The whole conversion, step by step. Start here |
 | `ColorBorders.kt` | Finds where the color changes sharply |
 | `DrawnOutlines.kt` | Decides which drawn outlines become one line. The hardest part |
-| `Thinning.kt` | Thins shapes to one-pixel lines, removes short twigs |
+| `SolidAreas.kt` | Decides which dark areas stay solid black |
+| `Thinning.kt` | Thins shapes to one-pixel lines |
+| `LineGraph.kt` | Turns those pixels into strokes, without twigs and short leftovers. Ported from VectorCraft |
+| `Curves.kt` | Turns strokes into smooth curves. Ported from VectorCraft |
 | `Mask.kt`, `Layer.kt` | Helpers for working on pixels |
 
 The main settings are constants at the top of these files. To check everything, run
-`./gradlew assembleDebug test`. Before and after pictures are in `.test-data/results/`: the `.png`
-files come from the Kotlin code, the `.jpg` files compare the prototype before and after the outline
-step.
+`./gradlew assembleDebug test`. Pictures of every version compared are in
+`.test-data/results/vectorcraft-comparison/index.html`, and of the solid area change in
+`.test-data/results/solid-areas/index.html`, and of the short line change in
+`.test-data/results/short-lines/index.html` and `short-lines-2/index.html`, and of the
+weak border change in `weak-borders/index.html`. If Gradle finds no Java, set `JAVA_HOME` to a
+JDK in `~/.jdks/`.
 
-Nothing in `.claude/worktrees/` is needed to continue. The deleted prototype is still on the local
-branch `claude/coloring-page-research`, without the outline step.
+To convert all test images again, copy `tool/TmpCompareRun.kt` from that comparison folder next to
+`ColoringPageTest.kt`, run `./gradlew :app:testDebugUnitTest --tests '*TmpCompareRun'`, and delete the
+copy. It overwrites the pictures in the folder's `new/`, so copy those first to compare.
 
 ## Goal and limits
 
@@ -52,7 +58,7 @@ its long side, so the pixel settings mean the same for all of them.
 
 C in steps: blur each color channel, find edges on the strongest channel (Canny), replace the two
 borders of each drawn outline with one center line (see below), thin to one pixel, remove short twigs
-and short lines, draw with an even pen, then add small, very dark areas (pupils) as solid black.
+and short lines, draw with an even pen, then add pupils and similar areas as solid black (see below).
 
 ### Results on three web images (300 to 860 px wide)
 
@@ -94,8 +100,77 @@ The numbers were tuned on these same four images, so new images may do worse.
 The Kotlin port gave exactly the same pixels as the web page on all four images. It took about 0.3 s
 for each on a desktop computer. Speed on a phone is not measured yet.
 
-The decision is our own. From VectorCraft it takes only the idea of keeping long, thin pieces; no
-code was copied, so no license notice is needed for it.
+This decision is our own, not VectorCraft's.
+
+### Dark areas: solid or outlined
+
+An area darker than 55 of 255 stays solid only if all of these hold. Any other keeps just its lines, so that it
+can be colored. The numbers come from measuring every dark area in the fourteen test images.
+
+- It is small: under 0.3% of the page.
+- It is compact, not long or ragged.
+- It is almost black: 40 or less on average. Most pupils measured 5 to 35, most shadows 40 to 54.
+- At least 60% of its rim is a color border. Shadows fade out.
+- At least 20% of its rim is near something light. Gaps in a dark background are not.
+
+Parts narrower than about 8 px are cut off before judging and given back after. This splits a pupil from a dark
+patch it touches, and brought back a fox pupil in `creature-cases-2`.
+
+Compared by eye with the version before: the blobs in trees, ground shadows, clothes and dark backgrounds are
+gone, and nearly all pupils stay. Lost: brown or grey noses no darker than a shadow (Zuma in `tlapky`,
+the raccoon in `creature-cases-3`), and some eyebrows, which are now outlines. Left over: a few small dark
+patches with sharp edges, such as under the fox's chin in `creature-cases-2` and between the legs in
+`creature-cases-1`.
+
+### Short lines: mouth or texture
+
+Lines shorter than 50 px are removed as texture, but on a small face the whole mouth is shorter than that. Lines from
+12 px now stay if their color change averages 35 or more (`STRONG_FROM` in `ColoringPage.kt`). Pieces of border
+are dropped before that only under 6 px (`SHORTEST_BORDER`), it was 12.
+
+**Small real details are welcome**, even many of them: specks on a stone, hair dashes, tiny flowers. Do not count
+them as clutter.
+
+The first version kept lines from 20 px with an average of 45. An estimate on the fourteen images: of about 2,600
+short pieces, about 25% were that strong. By eye, the others are
+mostly water, leaves and bark.
+
+- **Better**: the faces of the small boy and girl in `dr2`, the fox's smile and nose in `creature-cases-3`, the paw
+  badges in `tlapky`, specks on the stone in `puffin-rock-1`, Bandit's hair dashes in `bluey`.
+- **Added by the lower limits**: Chase's freckles in `tlapky`, the hair dashes on Bluey's mum, the girl's second eye in
+  `dr2`, the deer's nose in `creature-cases-3`.
+- **Worse**: scattered bits in the leaves of `dr3`.
+- **Tried, not used**: keeping short lines near a pupil. The pupils of the smallest faces are not found.
+- **Not tried**: removing long but weak lines the same way, such as the water in `dr2`.
+
+### Weak borders: a chin, a cheek, toes
+
+A border used to need a strength of 30 somewhere and was cut wherever it fell below 15. That lost outlines between
+nearly equal colors, such as the left lion's ear and chin in `lion-king-zazu`. Now a border of 80 px or more needs only
+20, and any border is cut only below 10 (top of `ColorBorders.kt`).
+
+The inside edge of a drawn outline is often such a weak border, which drew Peppa's neck and dress twice. So a weak border
+that mostly follows a drawn outline is dropped (`usefulBorders` in `ColoringPage.kt`). Dropping weak borders near *any*
+strong border was tried too, but it lost the chin and the toes again.
+
+- **Better**: the lion's ear, chin and front leg, Peppa's cheek, the toes in `tlapky`.
+- **Worse**: more lines in backgrounds, such as the ground in `lion-king-zazu`, the cave wall in `puffin-rock-2` and the
+  water in `dr2`.
+
+### VectorCraft compared with C
+
+The original Rust program was run on nine images, with several color counts and line widths:
+
+- **Color areas**: closed and smooth on flat cartoons (Peppa, the Puffin Rock birds), but drawn outlines
+  become double lines. On shaded images the shading becomes false borders, and eyes get lost.
+- **Center lines**: two or three lines for each drawn outline. Rubbing out the extra ones leaves dashes.
+- **Line cleanup**: helps C, so only this part was ported. It works on the one-pixel lines, before they
+  are drawn with the pen. It removes the shortest twigs first and joins the lines beside them, then fits
+  curves that stay within about 1.5 px of the pixels.
+
+Because lines are now curves with one even width, close parallel lines no longer clump into thick bars.
+Merging of close forks was not ported. The license notice is in
+`app/src/main/assets/licenses/VectorCraft-MIT.txt`, so it also ships inside the app.
 
 ### What did not work
 
@@ -108,18 +183,22 @@ code was copied, so no license notice is needed for it.
 
 ### Open problems in C
 
-1. Small leftovers where outlines meet or end: twigs, loops and slight bends.
-2. Small gaps remain in images without drawn outlines, so some shapes are not closed.
-3. Soft color differences are missed (Peppa's cheek).
-4. Busy backgrounds need a "less detail" choice.
-5. Lines are jagged when printed: the work is done at 1400 px, and A4 at 300 dpi is 3508 px.
+1. Busy backgrounds are the biggest weakness. They need a "less detail" choice.
+2. A few small dark patches are still solid, and some noses and eyebrows are not. See "Dark areas" above.
+3. Small loops remain where outlines meet or end, such as both ends of Peppa's mouth.
+4. Small gaps remain in images without drawn outlines, so some shapes are not closed.
+5. Some mouths are still missing: the grey tiger's in `creature-cases-3` is too faint to count as a border, and
+   Simba's in `lion-king` is still lost, even with the lower limits. Why is not known yet.
+6. The softest color differences are still missed, and some soft outlines have gaps, such as the back of the left
+   lion in `lion-king-zazu`.
+7. The page is still 1400 px on its long side, and A4 at 300 dpi is 3508 px. The lines are curves now, so
+   they can be drawn at any size, but solid areas are still pixels.
 
 ## Next step
 
-1. Try it on a phone, with a few more images, mainly single characters.
-2. Remove the leftover twigs and loops. VectorCraft's `centerline/graph.rs` may help; it was
-   not looked at while writing the outline step.
-3. Smooth the lines when scaling up for print. The result is 1400 px on its long side now.
+1. Reduce background clutter. First idea to test: remove long lines with a weak color change.
+2. Try it on a phone.
+3. Draw the page at print size.
 4. Add one "detail" slider.
 
 ## Code we can build on
@@ -144,7 +223,7 @@ In VectorCraft, look at `crates/trace/src/`:
 - `centerline/thin.rs`: thinning to one pixel.
 - `centerline/graph.rs`: joining lines and removing twigs.
 
-We have not run this code. The project says it is a clean-room work, not based on Adobe's code; we
+The project says it is a clean-room work, not based on Adobe's code; we
 have not verified that.
 
 Ruled out: [Informative Drawings](https://github.com/carolineec/informative-drawings) (a generative
