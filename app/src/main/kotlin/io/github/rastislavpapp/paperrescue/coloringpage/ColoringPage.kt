@@ -27,6 +27,9 @@ private const val STRONG_FROM = 35f
 private const val SHORTEST_BORDER = 6
 private const val LONGEST_TWIG = 20
 
+/** Lines with a weaker color change go if there are many of them close together, such as in water or bark. */
+private const val WEAK_BELOW = 45
+
 private const val LINE_WIDTH = 3f
 
 /** Draws the borders between colors, and the drawn outlines, as thin black lines on white. */
@@ -42,7 +45,10 @@ fun toColoringPage(image: Bitmap): Bitmap {
     val outlines = findDrawnOutlines(found, brightness)
     val lines = findLines(usefulBorders(found, outlines), outlines)
     val curves = lines
-        .strokes(LONGEST_TWIG, SHORTEST_LINE, SHORTEST_STRONG_LINE, STRONG_FROM, found.strength)
+        .strokes(
+            LONGEST_TWIG, SHORTEST_LINE, SHORTEST_STRONG_LINE, STRONG_FROM, found.strength,
+            isWeak = weakLines(found.strength, outlines)
+        )
         .map { it.toCurves() }
     val solid = joinedTo(lines, findSolidAreas(brightness, found.borders))
 
@@ -108,6 +114,15 @@ private fun findLines(borders: Mask, outlines: Mask): Mask {
     // Growing an outline takes in its own two borders, so that thinning leaves one line in the middle.
     val joined = (borders or outlines.grown(2)).withHolesFilled(smallerThan = 150, beside = outlines.grown(4))
     return joined.thinned()
+}
+
+/** Picks lines where the color changes little. Never a drawn outline: in its middle, the color does not change at all. */
+private fun weakLines(strength: Layer, outlines: Mask): (List<Point>) -> Boolean {
+    val besideOutline = outlines.grown(3)
+    return { points ->
+        val pixels = points.map { it.y.toInt() * strength.width + it.x.toInt() }
+        pixels.count { besideOutline[it] } <= pixels.size / 2 && pixels.map { strength[it] }.average() < WEAK_BELOW
+    }
 }
 
 /** Makes the [solid] areas reach the [lines] around them, so that no white shows between. */

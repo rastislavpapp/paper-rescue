@@ -6,10 +6,10 @@ Kotlin: start at `toColoringPage` in `coloringpage/ColoringPage.kt`.
 ## Current state (23 December 2026)
 
 - **Done**: version C in Kotlin, with twig removal and curve smoothing ported from VectorCraft,
-  and only pupils and similar small areas left solid black.
+  and only pupils and similar small areas left solid black. Weak lines in a crowd are removed as texture.
 - **Checked**: by eye on fourteen images; all tests pass, the debug app builds.
 - **Not checked**: anything on a phone, including speed and memory.
-- **Continue with**: "Next step" below, starting with background clutter.
+- **Continue with**: "Next step" below.
 
 The code is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloringpage/`:
 
@@ -146,7 +146,7 @@ mostly water, leaves and bark.
   `dr2`, the deer's nose in `creature-cases-3`.
 - **Worse**: scattered bits in the leaves of `dr3`.
 - **Tried, not used**: keeping short lines near a pupil. The pupils of the smallest faces are not found.
-- **Not tried**: removing long but weak lines the same way, such as the water in `dr2`.
+- Long but weak lines, such as the water in `dr2`, are handled in "Background clutter" below.
 
 ### Weak borders: a chin, a cheek, toes
 
@@ -161,6 +161,53 @@ strong border was tried too, but it lost the chin and the toes again.
 - **Better**: the lion's ear, chin and front leg, Peppa's cheek, the toes in `tlapky`.
 - **Worse**: more lines in backgrounds, such as the ground in `lion-king-zazu`, the cave wall in `puffin-rock-2` and the
   water in `dr2`.
+
+### Background clutter: weak lines in a crowd
+
+A line from one fork or end to the next is removed if all of these hold (`removeCrowds` in `LineGraph.kt`):
+
+- Its color change averages under 45 (`WEAK_BELOW` in `ColoringPage.kt`), and it is not a drawn outline.
+- Such weak lines cover more than 5% of the 81 px square around it, on average along the line (`CROWDED_FROM`).
+  A weak line that is alone stays, because it is more likely a chin or a fold.
+- It is at most 160 px long. Longer ones are more often the edge of something, such as the wing in `dr2`.
+
+To compare rules, the figures in all images were marked with rough boxes, and the removed length was measured inside and
+outside them. The boxes also hold some background, so the real loss on figures is smaller than these numbers.
+Average over the images:
+
+| Rule | Lost on figures | Removed from background |
+|---|---|---|
+| Every line weaker than 20 | 4.6% | 9.4% |
+| Weak lines in a crowd, over 5%, any length | 4.2% | 13.5% |
+| The rule used | 3.5% | 12.3% |
+
+- **Better**: the water in `dr2`, bark and trees in `dr`, `dr3` and `ernest`, stems in `puffin-rock-1`.
+  `ernest` has 25% less ink, `dr2` 22%.
+- **Unchanged**: `peppa`, `lion-king`, `tlapky`. `bluey` and both lions with Zazu hardly change.
+- **Worse**: folds of the orange wing in `dr3`, the girl's scarf and strap in `dr`, some specks on the stone in
+  `puffin-rock-1`, some flowers in `ernest`, some corn stalks in `creature-cases-3`.
+- **Tried, not used**: a crowd limit of 4%. It removes more, but also feathers, a lion's cheek and grass blades.
+- **Tried, not used**: how blurred a line is, how wiggly it is, and how strong its surroundings are. Alone or combined,
+  none did better than the crowd. Keeping closed rings saved only a few specks.
+- **Still busy**: backgrounds with strong lines, such as the plants in `bluey` and the grass in `creature-cases-1`.
+  This rule cannot help there.
+
+### Idea: detect 3D images and treat them differently
+
+Tested on the fourteen images, seven drawn and seven 3D-animated. **Not worth it for now.**
+
+- **Hard to detect**: the best signals were the share of the 16 most common colors, and the share of borders that belong
+  to drawn outlines. Each puts 11 of 14 images on the right side, with a cutoff chosen on these same images, so new
+  images would do worse. Painted cartoons (`ernest`, `puffin-rock-1`) measure like 3D, and `tlapky`, 3D on white,
+  measures like a drawing.
+- **Little to gain**: with the best clutter settings for each kind, about 3 to 4 percentage points more background would
+  go at the same loss on figures. A wrong guess would cost some of that again.
+- **What matters is how busy each part of an image is**, not how it was made. The crowd rule measures that at every
+  line, so clean images stay as they are without a switch.
+
+Drawn outlines work the same way already: they are found one by one, and an image without them simply has none. A separate
+path could pay off for something that only 3D has, such as soft shading. If so, use a signal that changes gradually, not
+a yes or no.
 
 ### VectorCraft compared with C
 
@@ -188,7 +235,7 @@ Merging of close forks was not ported. The license notice is in
 
 ### Open problems in C
 
-1. Busy backgrounds are the biggest weakness. They need a "less detail" choice.
+1. Busy backgrounds are still the biggest weakness where their lines are strong. They need a "less detail" choice.
 2. A few small dark patches are still solid, and some noses and eyebrows are not. See "Dark areas" above.
 3. Small loops remain where outlines meet or end, such as both ends of Peppa's mouth.
 4. Small gaps remain in images without drawn outlines, so some shapes are not closed.
@@ -201,10 +248,9 @@ Merging of close forks was not ported. The license notice is in
 
 ## Next step
 
-1. Reduce background clutter. First idea to test: remove long lines with a weak color change.
-2. Try it on a phone.
-3. Draw the page at print size.
-4. Add one "detail" slider.
+1. Try it on a phone.
+2. Draw the page at print size.
+3. Add one "detail" slider. `WEAK_BELOW` and `CROWDED_FROM` are good candidates for it to change.
 
 ## Code we can build on
 
