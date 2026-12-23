@@ -13,6 +13,13 @@ package io.github.rastislavpapp.paperrescue.coloringpage
 
 import kotlin.math.hypot
 
+/** How far around a line to look for a crowd, and how much of that square weak lines have to cover. */
+private const val CROWD_REACH = 40
+private const val CROWDED_FROM = 0.05
+
+/** A longer line is more likely the edge of something, such as a wing, even in a crowd. */
+private const val LONGEST_IN_CROWD = 160
+
 /** A position in the image, in pixels, or a direction. */
 internal data class Point(val x: Double, val y: Double) {
     operator fun plus(other: Point) = Point(x + other.x, y + other.y)
@@ -49,16 +56,19 @@ internal class Stroke(val points: List<Point>, val closed: Boolean)
  * The strokes in a mask of lines one pixel wide, without side twigs of up to [longestTwig] pixels,
  * and without connected lines that are shorter than [shortestLine] pixels together.
  * Where the [strength] averages at least [strongFrom], [shortestStrongLine] pixels are enough.
+ * With [isWeak], lines that it picks also go where they are crowded, as texture is.
  */
 internal fun Mask.strokes(
     longestTwig: Int,
     shortestLine: Int,
     shortestStrongLine: Int = shortestLine,
     strongFrom: Float = 0f,
-    strength: Layer? = null
+    strength: Layer? = null,
+    isWeak: ((points: List<Point>) -> Boolean)? = null
 ): List<Stroke> =
     LineGraph(withoutStairs()).apply {
         removeTwigs(longestTwig)
+        if (isWeak != null) removeCrowds(isWeak)
         removeDrawings { points, length ->
             val isStrong = strength != null && points.map { strength.near(it.x - 0.5, it.y - 0.5) }.average() >= strongFrom
             length < if (isStrong) shortestStrongLine else shortestLine
@@ -182,6 +192,24 @@ private class LineGraph(private val mask: Mask) {
         }
     }
 
+    /**
+     * Removes weak lines that run among many other weak lines, such as in grass, water or bark.
+     * One that is alone stays: it is more likely a chin or a fold.
+     */
+    fun removeCrowds(isWeak: (points: List<Point>) -> Boolean) {
+        val weak = lines.filter { isWeak(it.points) }
+        val drawn = Mask(mask.width, mask.height)
+        for (line in weak) for (point in line.points) drawn[pixelAt(point)] = true
+        val crowd = Layer(mask.width, mask.height) { if (drawn[it]) 1f else 0f }.blurred(CROWD_REACH)
+
+        val unwanted = weak.filter { line ->
+            line.points.length() <= LONGEST_IN_CROWD &&
+                line.points.map { crowd[pixelAt(it)] }.average() > CROWDED_FROM
+        }
+        unwanted.forEach { remove(it) }
+        unwanted.flatMap { listOfNotNull(it.start, it.end) }.distinct().forEach { joinThrough(it) }
+    }
+
     /** Removes the groups of connected lines that [unwanted] picks, given all their points and their total length. */
     fun removeDrawings(unwanted: (points: List<Point>, length: Double) -> Boolean) {
         val left = lines.toMutableSet()
@@ -200,6 +228,8 @@ private class LineGraph(private val mask: Mask) {
     }
 
     fun strokes(): List<Stroke> = lines.map { Stroke(it.points, closed = it.start == null) }
+
+    private fun pixelAt(point: Point) = point.y.toInt() * mask.width + point.x.toInt()
 
     private fun center(i: Int) = Point(i % mask.width + 0.5, i / mask.width + 0.5)
 }

@@ -87,6 +87,22 @@ class LineCleanupTest {
     }
 
     @Test
+    fun `weak lines go where they are crowded, but one alone, a strong one or a long one stays`() {
+        val lines = Mask(400, 400).apply {
+            // A crowd, with a strong line in it, and a long line beside it.
+            for (row in 0..7) for (x in 40..110) mark(x, 40 + 5 * row)
+            for (x in 40..300) mark(x, 80)
+            // Far from the crowd.
+            for (x in 250..320) mark(x, 300)
+        }
+        val strongRow = 60.5
+
+        val strokes = lines.strokes(longestTwig = 14, shortestLine = 50, isWeak = { it.first().y != strongRow })
+
+        assertEquals(listOf(strongRow, 80.5, 300.5), strokes.map { it.points.first().y }.sorted())
+    }
+
+    @Test
     fun `a ring stays closed when its twig goes`() {
         val lines = lines {
             for (k in 30..70) {
