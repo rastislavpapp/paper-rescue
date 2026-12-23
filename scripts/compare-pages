@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Shows what a change to the conversion did to the test images in .test-data/coloring-pages.
+#
+#   scripts/compare-pages               convert all images, compare with the approved pages
+#   scripts/compare-pages OLD NEW       compare two folders of pages, without converting
+#   scripts/compare-pages --approve     make the pages of the last conversion the approved ones
+#
+# Prints a short report. Pictures go to .test-data/changes: sheet-1.png has the biggest changes,
+# index.html the whole pages.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+data=$root/.test-data
+report=$data/changes
+approved=$data/approved
+current=$data/current
+
+if [[ ${1:-} == --approve ]]; then
+    ls "$current"/*.png > /dev/null
+    rm -rf "$approved"
+    cp -r "$current" "$approved"
+    echo "Approved $(ls "$approved" | wc -l) pages."
+    exit
+fi
+
+if [[ $# == 2 ]]; then
+    export PAGES_BEFORE=$(realpath "$1") PAGES_AFTER=$(realpath "$2") PAGES_CONVERT=no
+elif [[ $# == 0 ]]; then
+    export PAGES_BEFORE=$approved PAGES_AFTER=$current PAGES_CONVERT=yes
+    rm -rf "$current"
+    mkdir -p "$approved"
+else
+    sed -n '2,9s/^# \{0,1\}//p' "$0"
+    exit 1
+fi
+export PAGES_ORIGINALS=$data/coloring-pages PAGES_REPORT=$report
+
+if [[ -z ${JAVA_HOME:-} ]] && ! command -v java > /dev/null; then
+    for jdk in "$HOME"/.jdks/temurin-21*; do export JAVA_HOME=$jdk; done
+fi
+
+rm -rf "$report"
+mkdir -p "$report"
+log=$report/gradle.txt
+if ! "$root/gradlew" -p "$root" -q :app:testDebugUnitTest --tests '*.ComparePages' --rerun > "$log" 2>&1; then
+    tail -n 30 "$log"
+    exit 1
+fi
+cat "$report/report.txt"
