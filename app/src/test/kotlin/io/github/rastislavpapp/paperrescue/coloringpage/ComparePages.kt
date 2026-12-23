@@ -65,7 +65,7 @@ class ComparePages {
 
         text.append(drawSheets(compared, report))
         for (page in compared) save(page.overlay, File(report, "overlay/${page.name}.png"))
-        File(report, "index.html").writeText(html(compared, images, before, after))
+        File(report, "index.html").writeText(html(compared, images, before, after, report))
         File(report, "report.txt").writeText(text.toString())
     }
 
@@ -147,16 +147,25 @@ class ComparePages {
         textSize = 14f
     }
 
-    private fun html(compared: List<Compared>, images: List<File>, before: File, after: File) = buildString {
+    private fun html(compared: List<Compared>, images: List<File>, before: File, after: File, report: File) = buildString {
         append("<!doctype html><meta charset=utf-8><title>Changed pages</title>")
-        append("<style>body{font-family:sans-serif}div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}img{width:100%}</style>")
-        append("<p>Original, before, after, changes (green is new, red is gone). Click a picture for full size.</p>")
+        append("<style>body{font-family:sans-serif}div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}a{color:inherit;text-decoration:none}b{display:block}img{width:100%}</style>")
+        append("<p>Click a picture for full size.</p>")
+        val labels = listOf("Original", "Before", "After", "Changes: red is gone, green is new")
         for (page in compared) {
             val original = images.first { it.nameWithoutExtension == page.name }
-            val pictures = listOf(original, File(before, "${page.name}.png"), File(after, "${page.name}.png"))
-                .map { it.toURI().toString() } + "overlay/${page.name}.png"
+            // Copied next to the page, because some viewers do not load files from outside its folder.
+            val copies = mapOf(
+                "original/${original.name}" to original,
+                "before/${page.name}.png" to File(before, "${page.name}.png"),
+                "after/${page.name}.png" to File(after, "${page.name}.png")
+            )
+            copies.forEach { (path, file) -> file.copyTo(File(report, path), overwrite = true) }
+            val pictures = copies.keys + "overlay/${page.name}.png"
             append("<h2>${page.name}</h2><div>")
-            for (picture in pictures) append("<a href=\"$picture\"><img src=\"$picture\"></a>")
+            for ((label, picture) in labels.zip(pictures)) {
+                append("<a href=\"$picture\"><b>$label</b><img src=\"$picture\"></a>")
+            }
             append("</div>")
         }
     }
