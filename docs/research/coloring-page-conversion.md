@@ -32,9 +32,14 @@ The main settings are constants at the top of these files. To check everything, 
 weak border change in `weak-borders/index.html`. If Gradle finds no Java, set `JAVA_HOME` to a
 JDK in `~/.jdks/`.
 
-To convert all test images again, copy `tool/TmpCompareRun.kt` from that comparison folder next to
-`ColoringPageTest.kt`, run `./gradlew :app:testDebugUnitTest --tests '*TmpCompareRun'`, and delete the
-copy. It overwrites the pictures in the folder's `new/`, so copy those first to compare.
+To see what a change did to the test images, run `scripts/compare-pages`. It converts them all, compares
+them with the approved pages in `.test-data/approved/`, and prints a few numbers per changed image. Pictures go to
+`.test-data/changes/`: `sheet-1.png` shows the biggest changed spots of each image, `overlay/` whole pages with new
+lines green and lost lines red, `index.html` all of it at full size. Once the pages are good,
+`scripts/compare-pages --approve` makes them the new approved ones. It can also compare two folders of pages.
+
+It finds changes; it does not know which version is nicer. Spots are sorted by the amount of changed ink, so a big change
+in the background can come before a small mouth. For one detail, look at that image's overlay.
 
 ## Goal and limits
 

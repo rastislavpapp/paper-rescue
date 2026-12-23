@@ -1,0 +1,170 @@
+/*
+ * Paper Rescue - turns a colored image into a printed coloring page.
+ * Copyright (C) 2026 Rastislav Papp
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package io.github.rastislavpapp.paperrescue.coloringpage
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
+import java.io.File
+import java.util.Locale
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+private const val CELL = 180
+private const val LABEL = 18
+private const val GAP = 6
+private const val COLUMNS = 4
+private const val ROWS = 3
+private const val MOST_SHEETS = 4
+
+/**
+ * Not a test, but a tool that needs Android's drawing classes. `scripts/compare-pages` runs it;
+ * in a normal test run it is skipped.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ComparePages {
+
+    private class Compared(val name: String, val original: Bitmap, val overlay: Bitmap, val changes: PageChanges)
+
+    @Test
+    fun run() {
+        val originals = folder("PAGES_ORIGINALS")
+        assumeTrue("Only runs from scripts/compare-pages", originals != null)
+        val before = folder("PAGES_BEFORE")!!
+        val after = folder("PAGES_AFTER")!!
+        val report = folder("PAGES_REPORT")!!
+        val images = originals!!.listFiles()!!.filter { it.isFile }.sorted()
+
+        if (System.getenv("PAGES_CONVERT") == "yes") images.forEach { convert(it, after) }
+
+        val text = StringBuilder("image: before -> after; only what changed\n")
+        val unchanged = mutableListOf<String>()
+        val compared = images.mapNotNull { file ->
+            val name = file.nameWithoutExtension
+            val old = File(before, "$name.png")
+            val new = File(after, "$name.png")
+            if (!old.exists() || !new.exists()) {
+                text.append("$name: no page to compare with\n")
+                return@mapNotNull null
+            }
+            compare(name, file, old, new, text).also { if (it == null) unchanged += name }
+        }
+        if (unchanged.isNotEmpty()) text.append("unchanged: ${unchanged.joinToString()}\n")
+
+        text.append(drawSheets(compared, report))
+        for (page in compared) save(page.overlay, File(report, "overlay/${page.name}.png"))
+        File(report, "index.html").writeText(html(compared, images, before, after))
+        File(report, "report.txt").writeText(text.toString())
+    }
+
+    private fun convert(image: File, into: File) =
+        save(toColoringPage(BitmapFactory.decodeFile(image.path)), File(into, "${image.nameWithoutExtension}.png"))
+
+    private fun compare(name: String, original: File, old: File, new: File, text: StringBuilder): Compared? {
+        val before = BitmapFactory.decodeFile(old.path).ink()
+        val after = BitmapFactory.decodeFile(new.path).ink()
+        if (before.width != after.width || before.height != after.height) {
+            text.append("$name: the page size changed, cannot compare\n")
+            return null
+        }
+        val changes = PageChanges(before, after)
+        if (changes.spots.isEmpty()) return null
+
+        val was = PageNumbers(before)
+        val now = PageNumbers(after)
+        text.append(
+            String.format(
+                Locale.ROOT,
+                "%s: ink %.1f%% -> %.1f%%, pieces %d -> %d, loose ends %d -> %d, tiny areas %d -> %d, %d spots\n",
+                name, was.inkPercent, now.inkPercent, was.pieces, now.pieces,
+                was.looseEnds, now.looseEnds, was.tinyAreas, now.tinyAreas, changes.spots.size
+            )
+        )
+        val image = BitmapFactory.decodeFile(original.path).scale(before.width, before.height)
+        return Compared(name, image, overlay(after, changes), changes)
+    }
+
+    /** Kept lines gray, new ones green, lost ones red. */
+    private fun overlay(after: Mask, changes: PageChanges): Bitmap {
+        val pixels = IntArray(after.width * after.height) {
+            when {
+                changes.added[it] -> Color.rgb(0, 150, 0)
+                changes.removed[it] -> Color.rgb(230, 0, 0)
+                after[it] -> Color.GRAY
+                else -> Color.WHITE
+            }
+        }
+        return createBitmap(after.width, after.height).apply {
+            setPixels(pixels, 0, after.width, 0, 0, after.width, after.height)
+        }
+    }
+
+    /** Every image gets a turn before any image gets its next spot, so that the first sheet shows all kinds of changes. */
+    private fun drawSheets(compared: List<Compared>, report: File): String {
+        val turns = compared.flatMap { page -> page.changes.spots.mapIndexed { turn, spot -> Triple(turn, page, spot) } }
+            .sortedWith(compareBy({ it.first }, { -(it.third.added + it.third.removed) }))
+        val perSheet = COLUMNS * ROWS
+        val text = StringBuilder()
+        turns.take(perSheet * MOST_SHEETS).chunked(perSheet).forEachIndexed { number, cells ->
+            val rows = (cells.size + COLUMNS - 1) / COLUMNS
+            val sheet = createBitmap(COLUMNS * (2 * CELL + GAP), rows * (CELL + LABEL + GAP))
+            val canvas = Canvas(sheet)
+            canvas.drawColor(Color.WHITE)
+            text.append("sheet-${number + 1}.png:\n")
+            cells.forEachIndexed { k, (_, page, spot) ->
+                val id = number * perSheet + k + 1
+                val x = k % COLUMNS * (2 * CELL + GAP)
+                val y = k / COLUMNS * (CELL + LABEL + GAP)
+                canvas.drawText("$id ${page.name}", x + 2f, y + 14f, labelPaint)
+                val part = Rect(spot.left, spot.top, spot.left + SPOT_SIZE, spot.top + SPOT_SIZE)
+                val top = y + LABEL
+                canvas.drawBitmap(page.original, part, Rect(x, top, x + CELL, top + CELL), smooth)
+                canvas.drawBitmap(page.overlay, part, Rect(x + CELL, top, x + 2 * CELL, top + CELL), smooth)
+                text.append("  $id ${page.name} at ${spot.left},${spot.top}: +${spot.added} -${spot.removed}\n")
+            }
+            save(sheet, File(report, "sheet-${number + 1}.png"))
+        }
+        val left = turns.size - perSheet * MOST_SHEETS
+        if (left > 0) text.append("$left more spots are on no sheet; see index.html\n")
+        return text.toString()
+    }
+
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = 14f
+    }
+
+    private fun html(compared: List<Compared>, images: List<File>, before: File, after: File) = buildString {
+        append("<!doctype html><meta charset=utf-8><title>Changed pages</title>")
+        append("<style>body{font-family:sans-serif}div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}img{width:100%}</style>")
+        append("<p>Original, before, after, changes (green is new, red is gone). Click a picture for full size.</p>")
+        for (page in compared) {
+            val original = images.first { it.nameWithoutExtension == page.name }
+            val pictures = listOf(original, File(before, "${page.name}.png"), File(after, "${page.name}.png"))
+                .map { it.toURI().toString() } + "overlay/${page.name}.png"
+            append("<h2>${page.name}</h2><div>")
+            for (picture in pictures) append("<a href=\"$picture\"><img src=\"$picture\"></a>")
+            append("</div>")
+        }
+    }
+
+    private fun save(picture: Bitmap, file: File) {
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun folder(variable: String) = System.getenv(variable)?.let(::File)
+}
