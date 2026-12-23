@@ -63,30 +63,29 @@ private fun Mask.canPeel(i: Int, firstPhase: Boolean): Boolean {
 
 private fun Boolean.toInt() = if (this) 1 else 0
 
-/** Removes side twigs of up to [longest] pixels that thinning leaves behind. Expects lines one pixel wide. */
-internal fun Mask.withoutTwigs(longest: Int): Mask {
+/** Removes the corner pixels of diagonal steps, which look like forks. Expects thinned lines. */
+internal fun Mask.withoutStairs(): Mask {
     val lines = copy()
-    for (i in indices) {
-        if (!lines[i] || lines.neighbors(i).size != 1) continue
-
-        val twig = mutableListOf(i)
-        var reachesLine = false
-        while (twig.size <= longest) {
-            val next = lines.neighbors(twig.last()).filter { it !in twig }
-            if (next.isEmpty()) break
-            if (next.size > 1) {
-                reachesLine = true
-                break
-            }
-            twig += next.single()
+    repeat(4) {
+        var changed = false
+        for (i in indices) {
+            if (!lines[i] || lines.neighbors(i).size < 3 || !lines.isSpare(i)) continue
+            lines[i] = false
+            changed = true
         }
-        // The last pixel belongs to the line the twig grows from.
-        if (reachesLine) for (k in 0 until twig.size - 1) lines[twig[k]] = false
+        if (!changed) return lines
     }
     return lines
 }
 
-private fun Mask.neighbors(i: Int): List<Int> =
+/** Whether the pixels around this one stay connected without it (its Yokoi number is 1). */
+private fun Mask.isSpare(i: Int): Boolean {
+    val around = intArrayOf(1, 1 - width, -width, -1 - width, -1, width - 1, width, width + 1)
+    fun isEmpty(k: Int) = !this[i + around[k % 8]]
+    return (0..6 step 2).count { isEmpty(it) && !(isEmpty(it + 1) && isEmpty(it + 2)) } == 1
+}
+
+internal fun Mask.neighbors(i: Int): List<Int> =
     intArrayOf(-width, 1, width, -1, -width + 1, width + 1, width - 1, -width - 1)
         .map { i + it }
         .filter { this[it] }

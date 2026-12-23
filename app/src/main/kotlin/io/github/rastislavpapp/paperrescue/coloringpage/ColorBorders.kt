@@ -14,12 +14,20 @@ import kotlin.math.sqrt
 /** How sharply a color has to change to make a border. Lower finds more detail. */
 internal const val BORDER_STRENGTH = 30f
 
+/** A long border may be weaker, such as a chin against a chest of nearly the same color. */
+private const val LONG_BORDER_STRENGTH = 20f
+private const val LONG_BORDER = 80
+
+/** Where a border is weaker than this, it is cut. */
+private const val WEAKEST_STRETCH = 10f
+
 /**
  * @property borders thin lines where the color clearly changes
  * @property faint every place where it changes at all, including [borders]
+ * @property strength how sharply the color changes at each pixel
  * @property channels the red, green and blue the borders were found in, slightly blurred
  */
-internal class ColorBorders(val borders: Mask, val faint: Mask, val channels: List<Layer>)
+internal class ColorBorders(val borders: Mask, val faint: Mask, val strength: Layer, val channels: List<Layer>)
 
 /**
  * Finds where the color changes sharply, even if the brightness does not, such as red on green.
@@ -61,9 +69,12 @@ internal fun findColorBorders(pixels: IntArray, width: Int, height: Int): ColorB
         val here = strength[i]
         if (here < BORDER_STRENGTH / 4 || here <= strength[i - across[i]] || here < strength[i + across[i]]) continue
         faint[i] = true
-        clear[i] = here >= BORDER_STRENGTH / 2
+        clear[i] = here >= WEAKEST_STRETCH
     }
     // A weaker stretch counts only as part of a border that is strong somewhere.
-    val borders = clear.keepBlobs { blob -> blob.any { strength[it] >= BORDER_STRENGTH } }
-    return ColorBorders(borders, faint, channels)
+    val borders = clear.keepBlobs { blob ->
+        val needed = if (blob.size >= LONG_BORDER) LONG_BORDER_STRENGTH else BORDER_STRENGTH
+        blob.any { strength[it] >= needed }
+    }
+    return ColorBorders(borders, faint, Layer(width, height, strength), channels)
 }

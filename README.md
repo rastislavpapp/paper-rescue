@@ -25,3 +25,7 @@ Needs JDK 21 or newer and the Android SDK.
 ```
 
 Licensed under the GNU GPL v3 or later. See `LICENSE`.
+
+The line cleanup is partly ported from
+[VectorCraft](https://github.com/storytold/vectorcraft), under the MIT License.
+See `app/src/main/assets/licenses/VectorCraft-MIT.txt`.
