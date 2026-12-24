@@ -14,10 +14,12 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ## Checking the conversion
 
-After changing anything in `coloringpage/`, run `scripts/compare-pages` instead of viewing whole pages: images are what
+The conversion is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloringpage/`. Start at `toColoringPage`
+in `ColoringPage.kt`. After changing anything there, run `scripts/compare-pages` instead of viewing whole pages: images are what
 fills the context.
 
-1. Read the printed report. Nothing changed: done.
+1. Read the printed report. Nothing changed: done. To compare two rules, use its `average` line: a good rule takes much
+   from the background and little from the figures. Boxes for new test images go in `.test-data/figures.txt`.
 2. View `.test-data/changes/sheet-1.png` only. For one detail, view that image's file in `.test-data/changes/overlay/`.
 3. Many spots, or before approving: give the sheets to the `page-change-reviewer` agent, then view only what it calls worse or unclear.
 4. The user judges the full pages in `.test-data/changes/index.html`. Run `scripts/compare-pages --approve` only when they say so.
