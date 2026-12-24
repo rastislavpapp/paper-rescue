@@ -40,25 +40,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 
-/** The finished image and what to do with it. [image] is null while it is being made. */
+/** A button under an image. */
+class ImageAction(@param:StringRes val label: Int, val enabled: Boolean = true, val onClick: () -> Unit)
+
+/** One image and what to do with it. [image] is null while it is being made or opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ResultScreen(
+fun ImageScreen(
+    title: String,
     image: Bitmap?,
-    busy: Boolean,
+    actions: List<ImageAction>,
     snackbars: SnackbarHostState,
-    onBack: () -> Unit,
-    onPrint: (Bitmap) -> Unit,
-    onSave: (Bitmap) -> Unit,
-    onShare: (Bitmap) -> Unit
+    onBack: () -> Unit
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.coloring_page)) },
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
@@ -79,13 +81,13 @@ fun ResultScreen(
             } else if (maxWidth > maxHeight) {
                 // A phone on its side has no room for buttons under the image.
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ResultImage(image, Modifier.weight(1f).fillMaxHeight())
-                    Buttons(image, busy, onPrint, onSave, onShare, Modifier.weight(1f))
+                    WholeImage(image, title, Modifier.weight(1f).fillMaxHeight())
+                    Buttons(actions, Modifier.weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ResultImage(image, Modifier.weight(1f).fillMaxWidth())
-                    Buttons(image, busy, onPrint, onSave, onShare, Modifier.fillMaxWidth())
+                    WholeImage(image, title, Modifier.weight(1f).fillMaxWidth())
+                    Buttons(actions, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -93,43 +95,31 @@ fun ResultScreen(
 }
 
 @Composable
-private fun ResultImage(image: Bitmap, modifier: Modifier) {
+private fun WholeImage(image: Bitmap, description: String, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Image(
             bitmap = remember(image) { image.asImageBitmap() },
-            contentDescription = stringResource(R.string.coloring_page)
+            contentDescription = description
         )
     }
 }
 
-/** All the same rank, in this order. "Add to collection" goes after Print once collections exist. */
+/** All the same rank, in the order given. */
 @Composable
-private fun Buttons(
-    image: Bitmap,
-    busy: Boolean,
-    onPrint: (Bitmap) -> Unit,
-    onSave: (Bitmap) -> Unit,
-    onShare: (Bitmap) -> Unit,
-    modifier: Modifier
-) {
+private fun Buttons(actions: List<ImageAction>, modifier: Modifier) {
     Column(
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ResultButton(R.string.print, enabled = true) { onPrint(image) }
-        ResultButton(R.string.save, enabled = !busy) { onSave(image) }
-        ResultButton(R.string.share, enabled = !busy) { onShare(image) }
-    }
-}
-
-@Composable
-private fun ResultButton(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = MaterialTheme.shapes.medium
-    ) {
-        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+        actions.forEach {
+            FilledTonalButton(
+                onClick = it.onClick,
+                enabled = it.enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(stringResource(it.label), style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }

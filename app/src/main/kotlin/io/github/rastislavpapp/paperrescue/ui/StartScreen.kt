@@ -56,13 +56,14 @@ import io.github.rastislavpapp.paperrescue.R
 fun StartScreen(
     snackbars: SnackbarHostState,
     onColoringPage: () -> Unit,
+    onCollections: () -> Unit,
     onGitHub: () -> Unit
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
-                navigationIcon = { Menu(onGitHub) }
+                navigationIcon = { Menu(onCollections, onGitHub) }
             )
         },
         snackbarHost = { SnackbarHost(snackbars) }
@@ -109,15 +110,23 @@ fun StartScreen(
     }
 }
 
-/** The hamburger menu. Collections will be opened from here too. */
+/** The hamburger menu. */
 @Composable
-private fun Menu(onGitHub: () -> Unit) {
+private fun Menu(onCollections: () -> Unit, onGitHub: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.collections)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_collections), null) },
+                onClick = {
+                    open = false
+                    onCollections()
+                }
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.github)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_github), null) },

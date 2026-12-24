@@ -16,13 +16,49 @@
     <string name="save">Save</string>
     <string name="share">Share</string>
 
+    <string name="add_to_collection">Add to collection</string>
+    <string name="show_original">Show original</string>
+
+    <string name="collections">Collections</string>
+    <string name="collections_empty">Collections keep images on one theme together. Create one here, or add an image to one after you make it.</string>
+    <string name="collection_empty">This collection has no images yet.</string>
+    <string name="new_collection">New collection</string>
+    <string name="collection_name">Name</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="rename_collection">Rename collection</string>
+    <string name="delete_collection">Delete collection</string>
+    <string name="delete_collection_question">Delete the collection “%1$s”?</string>
+    <string name="delete_collection_explanation">Its images stay in All images.</string>
+    <string name="all_images">All images</string>
+    <string name="all_images_empty">There are no images in your folder yet.</string>
+    <string name="original">Original</string>
+    <string name="select">Select</string>
+    <string name="selected_count">Selected: %1$d</string>
+    <string name="remove">Remove</string>
+    <string name="delete">Delete</string>
+    <plurals name="delete_images_question">
+        <item quantity="one">Delete %1$d image?</item>
+        <item quantity="other">Delete %1$d images?</item>
+    </plurals>
+    <string name="delete_images_explanation">The files are deleted from the phone for good.</string>
+    <string name="delete_images_collections">Collections that lose an image: %1$s.</string>
+    <string name="cancel">Cancel</string>
+
     <string name="saved">Saved</string>
     <string name="open_failed">This image could not be opened.</string>
     <string name="print_failed">The page could not be printed.</string>
     <string name="save_failed">The image could not be saved.</string>
     <string name="share_failed">The image could not be shared.</string>
+    <string name="added">Added to the collection</string>
+    <string name="add_failed">The image could not be added.</string>
+    <string name="change_failed">The change could not be saved.</string>
+    <string name="delete_failed">Some images could not be deleted.</string>
+    <string name="folder_unreachable">Your image folder could not be opened.</string>
+    <string name="no_folder_picker">This phone has no way to pick a folder.</string>
     <string name="no_browser">No browser found on this phone.</string>
 
     <string name="menu">Menu</string>
+    <string name="more">More options</string>
     <string name="back">Back</string>
 </resources>
