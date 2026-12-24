@@ -9,7 +9,7 @@ package io.github.rastislavpapp.paperrescue.coloringpage
 
 import kotlin.math.PI
 
-// These numbers come from measuring every dark area in fourteen images, see docs/research/coloring-page-conversion.md.
+// These numbers come from measuring every dark area in fourteen images.
 private const val DARK_BELOW = 55f
 private const val AVERAGE_BELOW = 40f
 private const val LIGHT_ABOVE = 100f
