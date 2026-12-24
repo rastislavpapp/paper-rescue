@@ -4,17 +4,29 @@
 One kind of thing to do on paper, which the user picks on the start screen.
 _Avoid_: Mode, tool, game
 
+**All images**:
+Every image in the image folder, whether or not it is in a collection.
+_Avoid_: Library, gallery, history
+
 **Coloring page**:
 A black-and-white image of outlines, to be colored by hand. This is the name the user sees.
 _Avoid_: Sketch, line art, drawing
 
 **Collection**:
-A set of images the user keeps in the app, to print whole or in part.
+A named, ordered list of images from the image folder, to print whole or in part. An image can be in several.
 _Avoid_: Album, folder, gallery
 
 **Image**:
 Any drawing, photo or other still graphic the app handles, whether the user brought it in or an activity made it.
 _Avoid_: Picture, photo
+
+**Image folder**:
+The one folder on the phone, picked by the user, that holds all kept images and the list of collections.
+_Avoid_: Library, storage
+
+**Original**:
+The image a coloring page or other result was made from, exactly as the user brought it in.
+_Avoid_: Source, input
 
 **Page**:
 One side of paper as it will be printed, holding one or more images.
