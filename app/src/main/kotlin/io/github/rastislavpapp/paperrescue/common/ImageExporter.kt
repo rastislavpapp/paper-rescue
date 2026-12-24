@@ -9,70 +9,52 @@ package io.github.rastislavpapp.paperrescue.common
 
 import android.content.ClipData
 import android.content.ComponentName
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import io.github.rastislavpapp.paperrescue.MainActivity
-import io.github.rastislavpapp.paperrescue.R
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
 object ImageExporter {
 
-    fun saveToGallery(context: Context, image: Bitmap) {
-        val gallery = context.contentResolver
-        val folder = "${Environment.DIRECTORY_PICTURES}/${context.getString(R.string.app_name)}"
-        val file = gallery.insert(
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-            ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, newFileName())
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, folder)
-                // Hides the file from other apps until it is complete.
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        ) ?: throw IOException("The gallery refused a new image")
+    fun share(context: Context, image: Bitmap) =
+        share(context, newFileName(), "image/png") { writePng(image, it) }
 
-        try {
-            val output = gallery.openOutputStream(file) ?: throw IOException("Cannot write to $file")
-            output.use { writePng(image, it) }
-            val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            gallery.update(file, complete, null, null)
-        } catch (e: Exception) {
-            gallery.delete(file, null, null)
-            throw e
-        }
+    /** Shares an exact copy of a file, as the other app has no access to where it is. */
+    fun share(context: Context, file: Uri, name: String, type: String) = share(context, name, type) { output ->
+        val input = context.contentResolver.openInputStream(file) ?: throw IOException("Cannot read $file")
+        input.use { it.copyTo(output) }
     }
 
-    fun share(context: Context, image: Bitmap) {
-        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
-        deleteOldCopies(folder)
+    private fun share(context: Context, name: String, type: String, write: (OutputStream) -> Unit) {
+        val shared = File(context.cacheDir, "shared").apply { mkdirs() }
+        deleteOldCopies(shared)
 
-        val copy = File(folder, newFileName())
-        copy.outputStream().use { writePng(image, it) }
-        openShareSheet(context, FileProvider.getUriForFile(context, "${context.packageName}.files", copy))
+        // Its own folder, so that it can keep its name.
+        val copy = File(File(shared, UUID.randomUUID().toString()).apply { mkdirs() }, name)
+        copy.outputStream().use(write)
+        openShareSheet(context, FileProvider.getUriForFile(context, "${context.packageName}.files", copy), type)
     }
 
     /** Android never says when the other app is done reading, so each copy is kept for a day. */
     private fun deleteOldCopies(folder: File) {
         val yesterday = System.currentTimeMillis() - DAY_MILLIS
-        folder.listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.delete() }
+        folder.listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
     }
 
-    private fun openShareSheet(context: Context, copy: Uri) {
+    private fun openShareSheet(context: Context, copy: Uri, imageType: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
+            type = imageType
             putExtra(Intent.EXTRA_STREAM, copy)
             // The share sheet takes its preview from here.
             clipData = ClipData.newRawUri(null, copy)
@@ -87,16 +69,16 @@ object ImageExporter {
         context.startActivity(shareSheet)
     }
 
-    private fun writePng(image: Bitmap, output: OutputStream) {
-        val ignoredByPng = 100
-        if (!image.compress(Bitmap.CompressFormat.PNG, ignoredByPng, output)) {
-            throw IOException("Cannot write the image")
-        }
-    }
-
     private fun newFileName(): String {
         val time = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
             .format(LocalDateTime.now())
         return "coloring-page-$time.png"
+    }
+}
+
+internal fun writePng(image: Bitmap, output: OutputStream) {
+    val ignoredByPng = 100
+    if (!image.compress(Bitmap.CompressFormat.PNG, ignoredByPng, output)) {
+        throw IOException("Cannot write the image")
     }
 }

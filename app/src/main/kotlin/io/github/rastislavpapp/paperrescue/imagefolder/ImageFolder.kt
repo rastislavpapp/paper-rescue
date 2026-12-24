@@ -1,0 +1,274 @@
+/*
+ * Paper Rescue - turns a colored image into a printed coloring page.
+ * Copyright (C) 2026 Rastislav Papp
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package io.github.rastislavpapp.paperrescue.imagefolder
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.rastislavpapp.paperrescue.common.OriginalCopy
+import io.github.rastislavpapp.paperrescue.common.writePng
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.UUID
+
+private const val TAG = "PaperRescue"
+private const val ADDRESS = "address"
+
+private const val LIST = "collections.json"
+private const val NEW_LIST = "collections.json.tmp"
+private const val DAMAGED_LIST = "collections-damaged"
+
+/** An image under a name like this is not complete. */
+private const val NEW_IMAGE_START = "paper-rescue-"
+private const val NEW_IMAGE_END = ".tmp"
+
+/** An image in the image folder. [name] is its file name. [original] is set for a coloring page whose original exists. */
+data class KeptImage(
+    val name: String,
+    val uri: Uri,
+    val type: String,
+    val modified: Long,
+    val original: String?,
+    val isOriginal: Boolean
+)
+
+/** What was in the image folder at the last look. [images] is "All images", newest first. */
+class FolderContents(val images: List<KeptImage>, val collections: List<ImageCollection>) {
+
+    private val byName = images.associateBy { it.name }
+
+    fun image(name: String): KeptImage? = byName[name]
+    fun collection(id: String): ImageCollection? = collections.find { it.id == id }
+    fun imagesIn(collection: ImageCollection): List<KeptImage> = collection.images.mapNotNull(::image)
+}
+
+/**
+ * The folder with all kept images and the list of collections. There is one instance for the whole app, and it does one
+ * thing at a time.
+ *
+ * Other apps can change the files at any time, so every operation starts by looking at the folder. All operations throw
+ * [FolderUnreachable], without changing anything, when there is no folder or it cannot be read.
+ */
+class ImageFolder(private val context: Context) {
+
+    private val settings = context.getSharedPreferences("image_folder", Context.MODE_PRIVATE)
+    private val oneAtATime = Mutex()
+
+    /** Null before the first look at the folder. */
+    var contents by mutableStateOf<FolderContents?>(null)
+        private set
+
+    /** Makes the folder the user picked the image folder, for good. */
+    suspend fun use(address: Uri) = alone {
+        val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        try {
+            context.contentResolver.takePersistableUriPermission(address, access)
+        } catch (e: SecurityException) {
+            throw FolderUnreachable(e)
+        }
+        settings.edit { putString(ADDRESS, address.toString()) }
+    }
+
+    suspend fun refresh() = alone { publish(look()) }
+
+    /**
+     * Keeps a coloring page and its original, in no collection. Does nothing if [kept], the result of an earlier call,
+     * is still there.
+     */
+    suspend fun keep(coloringPage: Bitmap, original: OriginalCopy, kept: KeptImage?): KeptImage = alone {
+        val before = look()
+        if (kept != null && before.files[kept.name]?.uri == kept.uri) {
+            publish(before)
+            return@alone kept
+        }
+
+        val names = unusedNames(original, before.files.keys)
+        val created = mutableListOf<Uri>()
+        try {
+            created += before.folder.create(newImageName()) { output ->
+                original.file.inputStream().use { it.copyTo(output) }
+            }
+            created += before.folder.create(newImageName()) { writePng(coloringPage, it) }
+            listOf(names.original, names.coloringPage).forEachIndexed { i, name ->
+                val renamed = before.folder.rename(created[i], name)
+                created[i] = renamed.uri
+                renamed.checkName(name)
+            }
+            write(before, before.list.copy(originals = before.list.originals + (names.coloringPage to names.original)))
+        } catch (e: Exception) {
+            created.forEach(before.folder::deleteIfPossible)
+            throw e
+        }
+        lookAgain()
+        KeptImage(names.coloringPage, created[1], "image/png", 0, names.original, isOriginal = false)
+    }
+
+    /** Adds the image at the end, unless it is there already. Either way the collection becomes the last used one. */
+    suspend fun add(image: String, collection: String) = change { now ->
+        now.checkExists(image)
+        val before = now.list.collections.withId(collection)
+        listOf(before.copy(images = (before.images + image).distinct())) + (now.list.collections - before)
+    }
+
+    suspend fun createCollection(name: String, firstImage: String? = null) = change { now ->
+        firstImage?.let(now::checkExists)
+        listOf(ImageCollection(UUID.randomUUID().toString(), name, listOfNotNull(firstImage))) + now.list.collections
+    }
+
+    suspend fun renameCollection(collection: String, name: String) = change { now ->
+        now.list.collections.replace(collection) { it.copy(name = name) }
+    }
+
+    /** Leaves the images in the folder. */
+    suspend fun deleteCollection(collection: String) = change { now ->
+        now.list.collections.filter { it.id != collection }
+    }
+
+    /** Leaves the images in the folder. */
+    suspend fun removeFromCollection(collection: String, images: Set<String>) = change { now ->
+        now.list.collections.replace(collection) { it.copy(images = it.images - images) }
+    }
+
+    /** Deletes the files for good. If some cannot be deleted, the others still are. */
+    suspend fun deleteImages(images: Set<String>) = alone {
+        val before = look()
+        images.mapNotNull(before.files::get).forEach { before.folder.deleteIfPossible(it.uri) }
+        // This also takes them out of the collections.
+        val after = look()
+        publish(after)
+        val left = images.filter(after.files::containsKey)
+        if (left.isNotEmpty()) throw IOException("Cannot delete $left")
+    }
+
+    private suspend fun <T> alone(work: () -> T): T =
+        withContext(Dispatchers.IO) { oneAtATime.withLock { work() } }
+
+    private suspend fun change(newCollections: (Look) -> List<ImageCollection>) = alone {
+        val now = look()
+        val changed = now.list.copy(collections = newCollections(now))
+        if (changed != now.list) write(now, changed)
+        publish(Look(now.folder, now.files, changed))
+    }
+
+    private class Look(val folder: FolderFiles, val files: MutableMap<String, FolderFile>, val list: CollectionList) {
+        fun checkExists(image: String) {
+            if (image !in files) throw FileNotFoundException(image)
+        }
+    }
+
+    /** Reads the folder, and takes files that are gone out of the list. */
+    private fun look(): Look {
+        val address = settings.getString(ADDRESS, null) ?: throw FolderUnreachable()
+        val folder = FolderFiles(context.contentResolver, address.toUri())
+        val files = folder.list().toMutableMap()
+        recoverFromCrash(folder, files)
+
+        val saved = readList(folder, files)
+        val look = Look(folder, files, saved.only(files.keys))
+        if (look.list != saved) {
+            try {
+                write(look, look.list)
+            } catch (e: Exception) {
+                Log.w(TAG, "Missing files stay in the stored list until the next look", e)
+            }
+        }
+        return look
+    }
+
+    /** Nothing else is writing now, so any unfinished file is a leftover. */
+    private fun recoverFromCrash(folder: FolderFiles, files: MutableMap<String, FolderFile>) {
+        val newList = files[NEW_LIST]
+        if (newList != null && LIST !in files && parse(folder, newList) != null) {
+            // Stopped after deleting the old list. The new one was complete by then.
+            files[LIST] = folder.rename(newList.uri, LIST).checkName(LIST)
+            files -= NEW_LIST
+        }
+        val leftovers = files.values.filter {
+            it.name == NEW_LIST || it.name.startsWith(NEW_IMAGE_START) && it.name.endsWith(NEW_IMAGE_END)
+        }
+        leftovers.forEach {
+            folder.deleteIfPossible(it.uri)
+            files -= it.name
+        }
+    }
+
+    private fun readList(folder: FolderFiles, files: MutableMap<String, FolderFile>): CollectionList {
+        val file = files[LIST] ?: return CollectionList()
+        parse(folder, file)?.let { return it }
+
+        Log.w(TAG, "Cannot understand $LIST, starting without collections")
+        val unused = numbered(DAMAGED_LIST).map { "$it.json" }.first { !files.keys.containsName(it) }
+        val renamed = folder.rename(file.uri, unused)
+        files -= LIST
+        files[renamed.name] = renamed
+        return CollectionList()
+    }
+
+    private fun parse(folder: FolderFiles, file: FolderFile) = CollectionList.fromJson(folder.read(file).decodeToString())
+
+    /** At every moment there is a complete list in the folder, under one name or the other. */
+    private fun write(look: Look, list: CollectionList) {
+        val new = look.folder.create(NEW_LIST) { it.write(list.toJson().toByteArray()) }
+        val old = look.files[LIST]
+        try {
+            old?.let { look.folder.delete(it.uri) }
+        } catch (e: Exception) {
+            look.folder.deleteIfPossible(new)
+            throw e
+        }
+        val renamed = look.folder.rename(new, LIST)
+        // There is a list after all, which the look at the folder did not show. That one stays.
+        if (old == null && renamed.name != LIST) look.folder.deleteIfPossible(renamed.uri)
+        look.files[LIST] = renamed.checkName(LIST)
+    }
+
+    private fun FolderFile.checkName(wanted: String): FolderFile {
+        if (name != wanted) throw IOException("Got the name $name instead of $wanted")
+        return this
+    }
+
+    private fun newImageName() = "$NEW_IMAGE_START${UUID.randomUUID()}$NEW_IMAGE_END"
+
+    private fun lookAgain() {
+        try {
+            publish(look())
+        } catch (e: Exception) {
+            Log.w(TAG, "The change is stored, but not visible until the next look", e)
+        }
+    }
+
+    private fun publish(look: Look) {
+        val originals = look.list.originals.values.toSet()
+        contents = FolderContents(
+            look.files.values
+                .filter { it.type.startsWith("image/") }
+                .sortedWith(compareByDescending<FolderFile> { it.modified }.thenBy { it.name })
+                .map {
+                    KeptImage(it.name, it.uri, it.type, it.modified, look.list.originals[it.name], it.name in originals)
+                },
+            look.list.collections
+        )
+    }
+}
+
+private fun List<ImageCollection>.withId(id: String): ImageCollection =
+    find { it.id == id } ?: throw NoSuchElementException("No collection $id")
+
+private fun List<ImageCollection>.replace(id: String, change: (ImageCollection) -> ImageCollection) =
+    withId(id).let { old -> map { if (it === old) change(old) else it } }
