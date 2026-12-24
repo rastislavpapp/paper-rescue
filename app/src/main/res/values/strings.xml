@@ -31,7 +31,7 @@
     <string name="delete_collection_question">Delete the collection “%1$s”?</string>
     <string name="delete_collection_explanation">Its images stay in All images.</string>
     <string name="all_images">All images</string>
-    <string name="all_images_empty">There are no images in your folder yet.</string>
+    <string name="all_images_empty">There are no images in your image folder yet.</string>
     <string name="original">Original</string>
     <string name="select">Select</string>
     <string name="selected_count">Selected: %1$d</string>
@@ -55,6 +55,7 @@
     <string name="change_failed">The change could not be saved.</string>
     <string name="delete_failed">Some images could not be deleted.</string>
     <string name="folder_unreachable">Your image folder could not be opened.</string>
+    <string name="folder_picked_late">The folder is ready. Android closed the app in the meantime, so please start again.</string>
     <string name="no_folder_picker">This phone has no way to pick a folder.</string>
     <string name="no_browser">No browser found on this phone.</string>
 

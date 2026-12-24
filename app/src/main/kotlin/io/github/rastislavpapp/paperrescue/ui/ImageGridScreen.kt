@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -174,6 +175,9 @@ private fun ImageGridScreen(
     fun toggle(name: String) {
         chosen = (if (name in selected) selected - name else selected + name).toList()
     }
+
+    // Otherwise a later image with the same name would come up selected.
+    LaunchedEffect(images) { chosen = selected.toList() }
 
     BackHandler(enabled = selecting) { chosen = emptyList() }
 

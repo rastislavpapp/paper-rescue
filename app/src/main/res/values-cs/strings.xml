@@ -22,7 +22,7 @@
     <string name="delete_collection_question">Smazat kolekci „%1$s“?</string>
     <string name="delete_collection_explanation">Její obrázky zůstanou ve Všech obrázcích.</string>
     <string name="all_images">Všechny obrázky</string>
-    <string name="all_images_empty">Ve vaší složce zatím nejsou žádné obrázky.</string>
+    <string name="all_images_empty">Ve složce s obrázky zatím nic není.</string>
     <string name="original">Originál</string>
     <string name="select">Vybrat</string>
     <string name="selected_count">Vybráno: %1$d</string>
@@ -48,6 +48,7 @@
     <string name="change_failed">Změnu se nepodařilo uložit.</string>
     <string name="delete_failed">Některé obrázky se nepodařilo smazat.</string>
     <string name="folder_unreachable">Složku s obrázky se nepodařilo otevřít.</string>
+    <string name="folder_picked_late">Složka je připravená. Android mezitím aplikaci zavřel, začněte prosím znovu.</string>
     <string name="no_folder_picker">V tomto telefonu nejde vybrat složku.</string>
     <string name="no_browser">V telefonu není žádný prohlížeč.</string>
 
