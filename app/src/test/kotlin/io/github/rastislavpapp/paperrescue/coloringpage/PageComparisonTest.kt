@@ -35,6 +35,25 @@ class PageComparisonTest {
     }
 
     @Test
+    fun `lost ink is counted apart for each part of the page`() {
+        val top = Mask(800, 800) { it / 800 < 400 }
+        val changes = PageChanges(
+            page { line(100, 0..799); line(200, 0..799); line(600, 0..799) },
+            page { line(100, 0..799); line(600, 0..799) }
+        )
+
+        assertEquals(50.0, changes.within(top)!!.lostPercent, 0.01)
+        assertEquals(0.0, changes.within(top.inverted())!!.lostPercent, 0.01)
+    }
+
+    @Test
+    fun `a part without ink has no percentage`() {
+        val changes = PageChanges(page { line(100, 0..799) }, page { })
+
+        assertEquals(null, changes.within(Mask(800, 800) { it / 800 > 400 }))
+    }
+
+    @Test
     fun `a gap adds two loose ends`() {
         val whole = PageNumbers(page { line(100, 0..799) })
         val broken = PageNumbers(page { line(100, 0..300); line(100, 340..799) })

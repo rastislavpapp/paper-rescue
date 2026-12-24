@@ -21,6 +21,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 private const val CELL = 180
 private const val LABEL = 18
@@ -34,9 +35,19 @@ private const val MOST_SHEETS = 4
  * in a normal test run it is skipped.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37]) // Once is enough. The other tests run on every version in robolectric.properties.
 class ComparePages {
 
     private class Compared(val name: String, val original: Bitmap, val overlay: Bitmap, val changes: PageChanges)
+
+    /** For each image with figure boxes, what changed on the figures and in the background. */
+    private val scores = mutableListOf<Pair<InkChange?, InkChange?>>()
+    private val figures: Map<String, List<List<Double>>> by lazy {
+        folder("PAGES_FIGURES")!!.takeIf { it.exists() }?.readLines().orEmpty()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { it.split(" ") }
+            .groupBy({ it[0] }, { box -> box.drop(1).map { it.toDouble() / 100 } })
+    }
 
     @Test
     fun run() {
@@ -61,6 +72,9 @@ class ComparePages {
             }
             compare(name, file, old, new, text).also { if (it == null) unchanged += name }
         }
+        if (scores.isNotEmpty()) {
+            text.append("average: ${describe(average(scores.map { it.first }), average(scores.map { it.second }))}\n")
+        }
         if (unchanged.isNotEmpty()) text.append("unchanged: ${unchanged.joinToString()}\n")
 
         text.append(drawSheets(compared, report))
@@ -80,6 +94,15 @@ class ComparePages {
             return null
         }
         val changes = PageChanges(before, after)
+        val score = figures[name]?.let { boxes ->
+            val onFigure = Mask(before.width, before.height) { i ->
+                val x = (i % before.width).toDouble() / before.width
+                val y = (i / before.width).toDouble() / before.height
+                boxes.any { (left, top, right, bottom) -> x in left..right && y in top..bottom }
+            }
+            changes.within(onFigure) to changes.within(onFigure.inverted())
+        }
+        if (score != null) scores += score
         if (changes.spots.isEmpty()) return null
 
         val was = PageNumbers(before)
@@ -92,8 +115,20 @@ class ComparePages {
                 was.looseEnds, now.looseEnds, was.tinyAreas, now.tinyAreas, changes.spots.size
             )
         )
+        if (score != null) text.append("  ${describe(score.first, score.second)}\n")
         val image = BitmapFactory.decodeFile(original.path).scale(before.width, before.height)
         return Compared(name, image, overlay(after, changes), changes)
+    }
+
+    private fun average(changes: List<InkChange?>): InkChange? =
+        changes.filterNotNull().takeIf { it.isNotEmpty() }?.let { known ->
+            InkChange(known.map { it.lostPercent }.average(), known.map { it.addedPercent }.average())
+        }
+
+    private fun describe(figures: InkChange?, background: InkChange?): String {
+        fun part(change: InkChange?) = if (change == null) "no lines" else
+            String.format(Locale.ROOT, "-%.1f%% +%.1f%%", change.lostPercent, change.addedPercent)
+        return "on figures ${part(figures)}, background ${part(background)}"
     }
 
     /** Kept lines gray, new ones green, lost ones red. */

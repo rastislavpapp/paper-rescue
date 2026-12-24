@@ -5,7 +5,8 @@
 #   scripts/compare-pages OLD NEW       compare two folders of pages, without converting
 #   scripts/compare-pages --approve     make the pages of the last conversion the approved ones
 #
-# Prints a short report. Pictures go to .test-data/changes: sheet-1.png has the biggest changes,
+# Prints a short report. With boxes in .test-data/figures.txt, it says apart how much ink the figures and the
+# background lost (-) and gained (+). Pictures go to .test-data/changes: sheet-1.png has the biggest changes,
 # index.html the whole pages.
 set -euo pipefail
 
@@ -30,10 +31,10 @@ elif [[ $# == 0 ]]; then
     rm -rf "$current"
     mkdir -p "$approved"
 else
-    sed -n '2,9s/^# \{0,1\}//p' "$0"
+    sed -n '2,10s/^# \{0,1\}//p' "$0"
     exit 1
 fi
-export PAGES_ORIGINALS=$data/coloring-pages PAGES_REPORT=$report
+export PAGES_ORIGINALS=$data/coloring-pages PAGES_REPORT=$report PAGES_FIGURES=$data/figures.txt
 
 if [[ -z ${JAVA_HOME:-} ]] && ! command -v java > /dev/null; then
     for jdk in "$HOME"/.jdks/temurin-21*; do export JAVA_HOME=$jdk; done
