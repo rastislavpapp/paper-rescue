@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                 busy = model.busy,
                 snackbars = snackbars,
                 onBack = ::back,
-                onOpen = model::openImage,
+                onOpen = model::openKept,
                 onDelete = model::askToDelete
             )
 
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                     busy = model.busy,
                     snackbars = snackbars,
                     onBack = ::back,
-                    onOpen = model::openImage,
+                    onOpen = model::openKept,
                     onRemove = { model.removeFromCollection(collection.id, it) },
                     onRename = { model.renameCollection(collection.id, it) },
                     onDelete = { model.deleteCollection(collection.id) }
@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
             ImageAction(R.string.print) { print(image, screen.name) },
             ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
             ImageAction(R.string.share, !model.busy) { model.shareKept(screen.name) },
-            original?.let { ImageAction(R.string.show_original) { model.openImage(it) } }
+            original?.let { ImageAction(R.string.show_original) { model.openKept(it) } }
         )
     }
 
@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
         val name = getString(R.string.app_name)
         // The picker can only open a folder that exists.
         val folder = File(pictures, name)
-        val suggested = if (folder.isDirectory || folder.mkdirs()) "/$name" else ""
+        val suggested = if (folder.isDirectory || model.suggestNewFolder && folder.mkdirs()) "/$name" else ""
         val place = DocumentsContract.buildDocumentUri(
             "com.android.externalstorage.documents", "primary:${Environment.DIRECTORY_PICTURES}$suggested"
         )

@@ -188,10 +188,10 @@ class CollectionsTest : AppTest() {
         useFolder()
         keepIn("Frozen", CASTLE)
         openCollections()
-        model.openImage(CASTLE_PAGE)
+        model.openKept(CASTLE_PAGE)
         waitUntil { (model.screen as Screen.Kept).image != null }
 
-        model.openImage(model.contents.image(CASTLE_PAGE)!!.original!!)
+        model.openKept(model.contents.image(CASTLE_PAGE)!!.original!!)
         assertEquals(CASTLE, (model.screen as Screen.Kept).name)
         doAndWait { model.addTo(idOf("Frozen")) }
 
@@ -234,6 +234,45 @@ class CollectionsTest : AppTest() {
         assertNull(model.deletion)
         assertEquals(setOf(CASTLE, "collections.json"), folder.names)
         assertEquals(setOf(emptyList<String>()), collections().values.toSet())
+    }
+
+    @Test
+    fun `a confirmed deletion does not go on in a folder picked afterwards`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        openCollections()
+        model.askToDelete(setOf(CASTLE_PAGE))
+        folder.unreachable = true
+        doAndWait { model.confirmDeletion() }
+        assertTrue(model.folderNeeded)
+
+        // As far as the app knows, this could be another folder with the same names in it.
+        folder.unreachable = false
+        pickFolder()
+
+        assertTrue(CASTLE_PAGE in folder.names)
+        assertEquals(Screen.Collections, model.screen)
+    }
+
+    @Test
+    fun `an original keeps its label when its coloring page is deleted`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        model.askToDelete(setOf(CASTLE_PAGE))
+        doAndWait { model.confirmDeletion() }
+        openCollections()
+
+        assertEquals(mapOf(CASTLE to true), allImages())
+    }
+
+    @Test
+    fun `an image in the trash of another app is not shown`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.rename(CASTLE_PAGE, ".trashed-1799999999-$CASTLE_PAGE")
+        openCollections()
+
+        assertEquals(setOf(CASTLE), allImages().keys)
     }
 
     @Test
@@ -295,7 +334,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         keepIn("Frozen", CASTLE)
         openCollections()
-        model.openImage(CASTLE_PAGE)
+        model.openKept(CASTLE_PAGE)
         folder.lose(CASTLE_PAGE)
 
         refresh()
@@ -403,6 +442,26 @@ class CollectionsTest : AppTest() {
 
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE, CASTLE), "Cars" to emptyList()), collections())
         assertEquals(mapOf(CASTLE to true, CASTLE_PAGE to false), allImages())
+    }
+
+    @Test
+    fun `a folder picked after Android closed the app is used, and the user is told to start again`() {
+        // A new model knows nothing about what the folder was for.
+        pickFolder()
+        assertEquals(R.string.folder_picked_late, model.message)
+
+        openCollections()
+    }
+
+    @Test
+    fun `a new folder is suggested only while there is none`() {
+        assertTrue(model.suggestNewFolder)
+        useFolder()
+        folder.unreachable = true
+        doAndWait { model.openCollections() }
+
+        assertTrue(model.folderNeeded)
+        assertFalse(model.suggestNewFolder)
     }
 
     // The list
