@@ -7,13 +7,51 @@
     <string name="save">Uložit</string>
     <string name="share">Sdílet</string>
 
+    <string name="add_to_collection">Přidat do kolekce</string>
+    <string name="show_original">Zobrazit originál</string>
+
+    <string name="collections">Kolekce</string>
+    <string name="collections_empty">Kolekce drží pohromadě obrázky na jedno téma. Vytvořte ji tady, nebo do ní přidejte obrázek, až ho uděláte.</string>
+    <string name="collection_empty">V této kolekci zatím nejsou žádné obrázky.</string>
+    <string name="new_collection">Nová kolekce</string>
+    <string name="collection_name">Název</string>
+    <string name="create">Vytvořit</string>
+    <string name="rename">Přejmenovat</string>
+    <string name="rename_collection">Přejmenovat kolekci</string>
+    <string name="delete_collection">Smazat kolekci</string>
+    <string name="delete_collection_question">Smazat kolekci „%1$s“?</string>
+    <string name="delete_collection_explanation">Její obrázky zůstanou ve Všech obrázcích.</string>
+    <string name="all_images">Všechny obrázky</string>
+    <string name="all_images_empty">Ve vaší složce zatím nejsou žádné obrázky.</string>
+    <string name="original">Originál</string>
+    <string name="select">Vybrat</string>
+    <string name="selected_count">Vybráno: %1$d</string>
+    <string name="remove">Odebrat</string>
+    <string name="delete">Smazat</string>
+    <plurals name="delete_images_question">
+        <item quantity="one">Smazat %1$d obrázek?</item>
+        <item quantity="few">Smazat %1$d obrázky?</item>
+        <item quantity="many">Smazat %1$d obrázku?</item>
+        <item quantity="other">Smazat %1$d obrázků?</item>
+    </plurals>
+    <string name="delete_images_explanation">Soubory se z telefonu smažou natrvalo.</string>
+    <string name="delete_images_collections">Kolekce, které přijdou o obrázek: %1$s.</string>
+    <string name="cancel">Zrušit</string>
+
     <string name="saved">Uloženo</string>
     <string name="open_failed">Obrázek se nepodařilo otevřít.</string>
     <string name="print_failed">Stránku se nepodařilo vytisknout.</string>
     <string name="save_failed">Obrázek se nepodařilo uložit.</string>
     <string name="share_failed">Obrázek se nepodařilo sdílet.</string>
+    <string name="added">Přidáno do kolekce</string>
+    <string name="add_failed">Obrázek se nepodařilo přidat.</string>
+    <string name="change_failed">Změnu se nepodařilo uložit.</string>
+    <string name="delete_failed">Některé obrázky se nepodařilo smazat.</string>
+    <string name="folder_unreachable">Složku s obrázky se nepodařilo otevřít.</string>
+    <string name="no_folder_picker">V tomto telefonu nejde vybrat složku.</string>
     <string name="no_browser">V telefonu není žádný prohlížeč.</string>
 
     <string name="menu">Nabídka</string>
+    <string name="more">Další možnosti</string>
     <string name="back">Zpět</string>
 </resources>

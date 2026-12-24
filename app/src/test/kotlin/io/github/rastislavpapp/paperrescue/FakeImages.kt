@@ -10,9 +10,11 @@ package io.github.rastislavpapp.paperrescue
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import org.robolectric.Robolectric
 import java.io.File
 import java.io.FileNotFoundException
@@ -28,6 +30,9 @@ class FakeImages : ContentProvider() {
     private val files = ConcurrentHashMap<Uri, () -> File>()
 
     fun add(name: String, image: Bitmap): Uri = add(name) { pngOf(image) }
+
+    /** Exactly the bytes that the app is given for an image. */
+    fun bytes(uri: Uri): ByteArray = files.getValue(uri)().readBytes()
 
     fun addBroken(name: String): Uri = add(name) { throw FileNotFoundException(name) }
 
@@ -58,7 +63,9 @@ class FakeImages : ContentProvider() {
 
     override fun getType(uri: Uri) = "image/png"
     override fun onCreate() = true
-    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor? = null
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor =
+        MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(u.lastPathSegment)) }
+
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<String>?) = 0
     override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0

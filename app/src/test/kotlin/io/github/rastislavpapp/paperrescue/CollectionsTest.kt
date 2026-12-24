@@ -1,0 +1,475 @@
+/*
+ * Paper Rescue - turns a colored image into a printed coloring page.
+ * Copyright (C) 2026 Rastislav Papp
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package io.github.rastislavpapp.paperrescue
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+private const val CASTLE = "castle.png"
+private const val CASTLE_PAGE = "castle-coloring-page.png"
+private const val OLAF_PAGE = "olaf-coloring-page.png"
+
+@RunWith(RobolectricTestRunner::class)
+class CollectionsTest : AppTest() {
+
+    // Adding
+
+    @Test
+    fun `adding to a new collection without a folder asks for one, then goes on`() {
+        convert(images.add(CASTLE, redImage()))
+
+        model.chooseCollection()
+        waitUntil { model.folderNeeded }
+        assertFalse(model.choosingCollection)
+        pickFolder()
+        assertTrue(model.choosingCollection)
+        doAndWait { model.addToNewCollection(" Frozen ") }
+
+        assertFalse(model.choosingCollection)
+        assertEquals(R.string.added, model.message)
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertTrue("${folder.names}", CASTLE in folder.names)
+    }
+
+    @Test
+    fun `save, then adding to several collections, keeps one file`() {
+        useFolder()
+        convert(images.add(CASTLE, redImage()))
+
+        doAndWait { model.save() }
+        doAndWait { model.addToNewCollection("Frozen") }
+        doAndWait { model.addToNewCollection("Castles") }
+        doAndWait { model.addTo(idOf("Frozen")) }
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE), "Castles" to listOf(CASTLE_PAGE)), collections())
+        assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
+    }
+
+    @Test
+    fun `the last used collection comes first, and images stay in the order added`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        keepIn("Cars", "car.png")
+        assertEquals(listOf("Cars", "Frozen"), collections().keys.toList())
+
+        convert(images.add("olaf.png", redImage()))
+        doAndWait { model.addTo(idOf("Frozen")) }
+
+        assertEquals(listOf("Frozen", "Cars"), collections().keys.toList())
+        assertEquals(listOf(CASTLE_PAGE, OLAF_PAGE), collections()["Frozen"])
+    }
+
+    @Test
+    fun `keeping the same file after opening it again makes new images`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        convert(images.add(CASTLE, redImage()))
+        doAndWait { model.addTo(idOf("Frozen")) }
+
+        assertEquals(listOf(CASTLE_PAGE, "castle-2-coloring-page.png"), collections()["Frozen"])
+    }
+
+    @Test
+    fun `an image that cannot be kept shows a message and is in no collection`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.refusesWrites = true
+
+        convert(images.add("olaf.png", redImage()))
+        doAndWait { model.addTo(idOf("Frozen")) }
+
+        assertEquals(R.string.add_failed, model.message)
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertFalse(OLAF_PAGE in folder.names)
+    }
+
+    @Test
+    fun `leaving right after adding still adds`() {
+        useFolder()
+        convert(images.add(CASTLE, redImage()))
+
+        model.addToNewCollection("Frozen")
+        model.back()
+        waitUntil { !model.busy }
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertArrayEquals(images.bytes(images.add(CASTLE, redImage())), folder.bytes(CASTLE))
+    }
+
+    // Collections
+
+    @Test
+    fun `a collection can be created, renamed and deleted, but not without a name`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+
+        doAndWait { model.createCollection("  ") }
+        doAndWait { model.renameCollection(idOf("Frozen"), " ") }
+        assertEquals(setOf("Frozen"), collections().keys)
+
+        doAndWait { model.createCollection("Cars") }
+        doAndWait { model.renameCollection(idOf("Frozen"), "Snow") }
+        assertEquals(mapOf("Cars" to emptyList(), "Snow" to listOf(CASTLE_PAGE)), collections())
+
+        doAndWait { model.deleteCollection(idOf("Snow")) }
+        assertEquals(setOf("Cars"), collections().keys)
+        assertTrue(CASTLE_PAGE in folder.names)
+    }
+
+    @Test
+    fun `two collections with one name stay apart`() {
+        useFolder()
+        doAndWait { model.createCollection("Frozen") }
+        val first = idOf("Frozen")
+        doAndWait { model.createCollection("Frozen") }
+
+        doAndWait { model.renameCollection(first, "Cars") }
+
+        assertEquals(setOf("Frozen", "Cars"), collections().keys)
+    }
+
+    @Test
+    fun `deleting the open collection leads back to the list`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        openCollections()
+        model.openCollection(idOf("Frozen"))
+        assertEquals(Screen.Collection(idOf("Frozen")), model.screen)
+
+        doAndWait { model.deleteCollection(idOf("Frozen")) }
+
+        assertEquals(Screen.Collections, model.screen)
+    }
+
+    @Test
+    fun `removing from a collection leaves the image and the other collections`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        doAndWait { model.addToNewCollection("Castles") }
+
+        doAndWait { model.removeFromCollection(idOf("Frozen"), setOf(CASTLE_PAGE)) }
+
+        assertEquals(mapOf("Castles" to listOf(CASTLE_PAGE), "Frozen" to emptyList()), collections())
+        assertTrue(CASTLE_PAGE in folder.names)
+    }
+
+    // Kept images
+
+    @Test
+    fun `all images shows everything in the folder, with originals labeled`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.gain("holiday.jpg", redImage())
+        folder.gain("notes.txt", "Buy crayons".toByteArray())
+
+        openCollections()
+
+        assertEquals(mapOf(CASTLE to true, CASTLE_PAGE to false, "holiday.jpg" to false), allImages())
+    }
+
+    @Test
+    fun `the original of a kept coloring page can be opened and added to a collection`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        openCollections()
+        model.openImage(CASTLE_PAGE)
+        waitUntil { (model.screen as Screen.Kept).image != null }
+
+        model.openImage(model.contents.image(CASTLE_PAGE)!!.original!!)
+        assertEquals(CASTLE, (model.screen as Screen.Kept).name)
+        doAndWait { model.addTo(idOf("Frozen")) }
+
+        assertEquals(listOf(CASTLE_PAGE, CASTLE), collections()["Frozen"])
+        model.back()
+        assertEquals(CASTLE_PAGE, (model.screen as Screen.Kept).name)
+    }
+
+    @Test
+    fun `sharing a kept image shares an exact copy under its own name`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+
+        doAndWait { model.shareKept(CASTLE) }
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shareSheet = shadowOf(app).nextStartedActivity
+        val shared = shareSheet.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+            .getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
+        assertEquals(CASTLE, shared.lastPathSegment)
+        assertArrayEquals(folder.bytes(CASTLE), app.contentResolver.openInputStream(shared)!!.readBytes())
+    }
+
+    @Test
+    fun `deleting asks first and says which collections are affected`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        doAndWait { model.addToNewCollection("Castles") }
+        doAndWait { model.createCollection("Cars") }
+
+        model.askToDelete(setOf(CASTLE_PAGE))
+        assertEquals(listOf("Castles", "Frozen"), model.deletion!!.collections)
+        model.cancelDeletion()
+        assertNull(model.deletion)
+        assertTrue(CASTLE_PAGE in folder.names)
+
+        model.askToDelete(setOf(CASTLE_PAGE))
+        doAndWait { model.confirmDeletion() }
+
+        assertNull(model.deletion)
+        assertEquals(setOf(CASTLE, "collections.json"), folder.names)
+        assertEquals(setOf(emptyList<String>()), collections().values.toSet())
+    }
+
+    @Test
+    fun `deleting an original leaves its coloring page`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+
+        model.askToDelete(setOf(CASTLE))
+        doAndWait { model.confirmDeletion() }
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertNull(model.contents.image(CASTLE_PAGE)!!.original)
+    }
+
+    @Test
+    fun `images that cannot be deleted show a message and stay in their collections`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.refusesWrites = true
+
+        model.askToDelete(setOf(CASTLE_PAGE))
+        doAndWait { model.confirmDeletion() }
+
+        assertEquals(R.string.delete_failed, model.message)
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+    }
+
+    // Changes made outside the app
+
+    @Test
+    fun `an image deleted elsewhere leaves its collections for good, without a warning`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        model.messageShown()
+        folder.lose(CASTLE_PAGE)
+        openCollections()
+
+        assertEquals(mapOf("Frozen" to emptyList<String>()), collections())
+        assertNull(model.message)
+
+        folder.gain(CASTLE_PAGE, redImage())
+        refresh()
+        assertEquals("a new file with an old name", mapOf("Frozen" to emptyList<String>()), collections())
+    }
+
+    @Test
+    fun `an image renamed elsewhere counts as a new one`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.rename(CASTLE_PAGE, "palace.png")
+        openCollections()
+
+        assertEquals(mapOf("Frozen" to emptyList<String>()), collections())
+        assertNull(model.contents.image("palace.png")!!.original)
+    }
+
+    @Test
+    fun `an open image that is deleted elsewhere closes when the user comes back`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        openCollections()
+        model.openImage(CASTLE_PAGE)
+        folder.lose(CASTLE_PAGE)
+
+        refresh()
+
+        assertEquals(Screen.Collections, model.screen)
+    }
+
+    // The folder
+
+    @Test
+    fun `an unreachable folder changes no collection, and the app asks for a folder`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.unreachable = true
+
+        doAndWait { model.openCollections() }
+        assertTrue(model.folderNeeded)
+        assertEquals(Screen.Result::class, model.screen::class)
+
+        folder.unreachable = false
+        pickFolder()
+        assertEquals(Screen.Collections, model.screen)
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+    }
+
+    @Test
+    fun `a folder that wrongly looks empty changes no collection`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        val list = folder.bytes("collections.json")
+        folder.looksEmpty = true
+        openCollections()
+        doAndWait { model.createCollection("Cars") }
+        assertEquals(R.string.change_failed, model.message)
+
+        folder.looksEmpty = false
+        refresh()
+
+        assertArrayEquals(list, folder.bytes("collections.json"))
+        assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+    }
+
+    @Test
+    fun `a folder lost while looking at it leads back to the start, without asking over and over`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        model.back()
+        openCollections()
+        folder.unreachable = true
+
+        model.refresh()
+        waitUntil { model.screen == Screen.Start }
+
+        assertEquals(R.string.folder_unreachable, model.message)
+        assertFalse(model.folderNeeded)
+    }
+
+    @Test
+    fun `picking a folder that cannot be used shows a message instead of asking again`() {
+        folder.unreachable = true
+        doAndWait { model.openCollections() }
+        pickFolder()
+
+        assertFalse(model.folderNeeded)
+        assertEquals(R.string.folder_unreachable, model.message)
+        assertEquals(Screen.Start, model.screen)
+    }
+
+    @Test
+    fun `picking a moved folder again brings everything back`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.move()
+
+        doAndWait { model.openCollections() }
+        assertTrue(model.folderNeeded)
+        pickFolder()
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertEquals(CASTLE, model.contents.image(CASTLE_PAGE)!!.original)
+    }
+
+    @Test
+    fun `after a reinstall, picking the old folder brings images and collections back`() {
+        folder.gain(CASTLE, redImage())
+        folder.gain(CASTLE_PAGE, redImage())
+        folder.gain(
+            "collections.json",
+            """
+            {
+              "version": 1,
+              "originals": { "castle-coloring-page.png": "castle.png" },
+              "collections": [
+                { "id": "1", "name": "Frozen", "images": ["castle-coloring-page.png", "castle.png"] },
+                { "id": "2", "name": "Cars", "images": [] }
+              ]
+            }
+            """.toByteArray()
+        )
+
+        doAndWait { model.openCollections() }
+        assertTrue(model.folderNeeded)
+        pickFolder()
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE, CASTLE), "Cars" to emptyList()), collections())
+        assertEquals(mapOf(CASTLE to true, CASTLE_PAGE to false), allImages())
+    }
+
+    // The list
+
+    @Test
+    fun `a damaged list is set aside and the app starts with no collections`() {
+        folder.gain("collections.json", "{ \"version\": 1, \"coll".toByteArray())
+        folder.gain(CASTLE_PAGE, redImage())
+        useFolder()
+
+        openCollections()
+
+        assertEquals(emptyMap<String, List<String>>(), collections())
+        assertEquals(mapOf(CASTLE_PAGE to false), allImages())
+        assertEquals(setOf("collections-damaged.json", CASTLE_PAGE), folder.names)
+    }
+
+    @Test
+    fun `a crash between deleting the old list and naming the new one loses nothing`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.failsToRenameTo = "collections.json"
+        doAndWait { model.createCollection("Cars") }
+        assertFalse("collections.json" in folder.names)
+
+        folder.failsToRenameTo = null
+        refresh()
+
+        assertEquals(setOf("Cars", "Frozen"), collections().keys)
+        assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
+    }
+
+    @Test
+    fun `half-written files from a crash are not used, and go away`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        folder.gain("collections.json.tmp", "{ \"vers".toByteArray())
+        folder.gain("paper-rescue-1234.tmp", byteArrayOf(1, 2, 3))
+
+        openCollections()
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
+        assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
+    }
+
+    private fun keepIn(newCollection: String, image: String) {
+        convert(images.add(image, redImage()))
+        doAndWait { model.addToNewCollection(newCollection) }
+    }
+
+    private fun openCollections() {
+        doAndWait { model.openCollections() }
+        assertEquals(Screen.Collections, model.screen)
+    }
+
+    /** What happens when the user comes back from another app. */
+    private fun refresh() {
+        if (model.screen != Screen.Collections && model.screen !is Screen.Kept) openCollections()
+        val before = model.contents
+        model.refresh()
+        waitUntil { model.contents !== before }
+        letBackgroundWorkFinish()
+    }
+
+    private fun collections() = model.contents.collections.associate { it.name to it.images }
+    private fun idOf(collection: String) = model.contents.collections.first { it.name == collection }.id
+
+    /** Each image, and whether it is labeled as an original. */
+    private fun allImages() = model.contents.images.associate { it.name to it.isOriginal }
+}
