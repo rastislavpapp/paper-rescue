@@ -86,6 +86,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var folderNeeded by mutableStateOf(false)
         private set
 
+    /** False if there was a folder already: a new, empty one in its place would hide that it was moved. */
+    val suggestNewFolder: Boolean get() = !imageFolder.wasPicked
+
     /** True while the user chooses a collection for the image on screen. */
     var choosingCollection by mutableStateOf(false)
         private set
@@ -105,7 +108,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** What to do once the user has picked a folder. */
     private var waitingForFolder: FolderTask? = null
 
-    private class FolderTask(@param:StringRes val failure: Int, val work: suspend () -> Unit)
+    private class FolderTask(
+        @param:StringRes val failure: Int,
+        val afterPicking: suspend () -> Unit
+    )
 
     /** Opens an image shared from another app. Later calls do nothing: the intent outlives a rotation. */
     fun openSharedImage(image: Uri?) {
@@ -212,7 +218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Opens an image from the image folder. */
-    fun openImage(name: String) {
+    fun openKept(name: String) {
         val file = contents.image(name) ?: return
         val opening = Screen.Kept(name)
         screens = screens + opening
@@ -258,7 +264,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmDeletion() {
         val images = deletion?.images ?: return
         deletion = null
-        withFolder(R.string.delete_failed) { imageFolder.deleteImages(images) }
+        // Another folder can have other images under the same names, so there the user has to ask again.
+        withFolder(R.string.delete_failed, afterPicking = imageFolder::refresh) { imageFolder.deleteImages(images) }
     }
 
     fun share(image: Bitmap) = whileBusy {
@@ -321,35 +328,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         waitingForFolder = null
         folderNeeded = false
         if (folder == null) return
-        startFolderWork(FolderTask(task?.failure ?: R.string.folder_unreachable) {
+        startFolderWork(task?.failure ?: R.string.folder_unreachable, onUnreachable = {
+            message = R.string.folder_unreachable
+        }) {
             imageFolder.use(folder)
-            task?.work?.invoke()
-        }, askForFolder = false)
+            // Without a task, Android closed the app while the picker was open, and the image is gone with it.
+            if (task == null) message = R.string.folder_picked_late else task.afterPicking()
+        }
     }
 
-    /** Runs [work], which uses the image folder. If the folder cannot be read, asks for it and then starts over. */
-    private fun withFolder(@StringRes failure: Int, work: suspend () -> Unit) =
-        startFolderWork(FolderTask(failure, work), askForFolder = true)
+    /**
+     * Runs [work], which uses the image folder. If the folder cannot be read, asks for one and then runs [afterPicking],
+     * by default the same work again.
+     */
+    private fun withFolder(
+        @StringRes failure: Int,
+        afterPicking: (suspend () -> Unit)? = null,
+        work: suspend () -> Unit
+    ) = startFolderWork(failure, onUnreachable = {
+        waitingForFolder = FolderTask(failure, afterPicking ?: work)
+        folderNeeded = true
+    }, work)
 
-    private fun startFolderWork(task: FolderTask, askForFolder: Boolean) {
+    private fun startFolderWork(@StringRes failure: Int, onUnreachable: () -> Unit, work: suspend () -> Unit) {
         val started = whileBusy {
             try {
                 // Goes on when the user leaves the app right after asking for it.
-                withContext(NonCancellable) { task.work() }
+                withContext(NonCancellable) { work() }
                 closeScreensOfMissing()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FolderUnreachable) {
                 Log.w(TAG, "No image folder", e)
-                if (askForFolder) {
-                    waitingForFolder = task
-                    folderNeeded = true
-                } else {
-                    message = R.string.folder_unreachable
-                }
+                onUnreachable()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed", e)
-                message = task.failure
+                message = failure
             }
         }
         if (started != null) folderWork = started

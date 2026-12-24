@@ -74,6 +74,9 @@ class ImageFolder(private val context: Context) {
     var contents by mutableStateOf<FolderContents?>(null)
         private set
 
+    /** True even if the folder is gone since. */
+    val wasPicked: Boolean get() = settings.contains(ADDRESS)
+
     /** Makes the folder the user picked the image folder, for good. */
     suspend fun use(address: Uri) = alone {
         val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -254,13 +257,16 @@ class ImageFolder(private val context: Context) {
     }
 
     private fun publish(look: Look) {
-        val originals = look.list.originals.values.toSet()
         contents = FolderContents(
             look.files.values
-                .filter { it.type.startsWith("image/") }
+                // A dot hides a file. Android also puts one before the names of images in the trash.
+                .filter { it.type.startsWith("image/") && !it.name.startsWith(".") }
                 .sortedWith(compareByDescending<FolderFile> { it.modified }.thenBy { it.name })
                 .map {
-                    KeptImage(it.name, it.uri, it.type, it.modified, look.list.originals[it.name], it.name in originals)
+                    KeptImage(
+                        it.name, it.uri, it.type, it.modified,
+                        look.list.originals[it.name], look.list.isOriginal(it.name)
+                    )
                 },
             look.list.collections
         )
