@@ -13,7 +13,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-// These numbers were tuned by eye on four images, see docs/research/coloring-page-conversion.md.
+// These numbers were tuned by eye on four images.
 private const val WIDEST_OUTLINE = 28
 private const val WEAKEST_SLOPE = BORDER_STRENGTH / 4
 private const val DARKER_BY = 0.8 * BORDER_STRENGTH
