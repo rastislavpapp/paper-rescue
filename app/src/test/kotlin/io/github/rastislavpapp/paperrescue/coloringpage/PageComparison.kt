@@ -20,6 +20,9 @@ private const val SMALLEST_CHANGE = 30
 /** A closed white area smaller than this, in pixels, is too small to color. */
 private const val TINY_AREA = 150
 
+/** A part of the page with less ink than this, in pixels, gives no useful percentage. */
+private const val LEAST_INK = 1000
+
 /** The side of the square that one spot covers. */
 internal const val SPOT_SIZE = 240
 private const val STEP = 20
@@ -27,13 +30,26 @@ private const val STEP = 20
 /** A square part of the page where ink was [added] or [removed], both in pixels. */
 internal class Spot(val left: Int, val top: Int, val added: Int, val removed: Int)
 
+/** Ink that went and came, in percent of the ink that was there before. */
+internal class InkChange(val lostPercent: Double, val addedPercent: Double)
+
 /** What differs between two versions of the same page. Says nothing about which one is nicer. */
-internal class PageChanges(before: Mask, after: Mask) {
+internal class PageChanges(private val before: Mask, after: Mask) {
     val added = after without before.grown(ALLOWED_SHIFT)
     val removed = before without after.grown(ALLOWED_SHIFT)
 
     /** The squares that hold the changes, those with the most changed ink first. */
     val spots: List<Spot> = findSpots()
+
+    /** What changed inside [part] of the page, or null if there was too little ink to tell. */
+    fun within(part: Mask): InkChange? {
+        val ink = part.indices.count { part[it] && before[it] }
+        if (ink < LEAST_INK) return null
+        return InkChange(
+            lostPercent = 100.0 * part.indices.count { part[it] && removed[it] } / ink,
+            addedPercent = 100.0 * part.indices.count { part[it] && added[it] } / ink
+        )
+    }
 
     private fun findSpots(): List<Spot> {
         val width = added.width
