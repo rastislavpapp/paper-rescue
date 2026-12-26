@@ -21,12 +21,27 @@ import kotlin.math.roundToInt
 /** Points on a line are this far apart while it is being smoothed. */
 private const val STEP = 0.5
 
-/** How far a curve may be from the pixels it replaces. */
-private const val TOLERANCE = 1.5
+/**
+ * How far along a line, in pixels, its bumps are evened out. More makes calmer lines, less keeps small shapes.
+ * A short line gets less, down to [LEAST_SMOOTHING], which only takes away the pixel steps.
+ */
+private const val SMOOTHING = 8.0
+private const val LEAST_SMOOTHING = 1.0
+private const val SMOOTHED_SHARE = 1 / 12.0
+private const val SMOOTHED_SHARE_OF_RING = 1 / 25.0
+
+/** Corners are looked for in a line that still has its shape. */
+private const val SMOOTHING_FOR_CORNERS = 2.0
+
+/** How far smoothing may move a point, in pixels. */
+private const val FARTHEST_MOVE = 4.0
+
+/** How far a curve may be from the smoothed line it replaces. */
+private const val TOLERANCE = 3.0
 
 /** A turn this sharp, in degrees, within [CORNER_REACH] pixels on either side stays a corner. */
 private const val CORNER = 60.0
-private const val CORNER_REACH = 4.0
+private const val CORNER_REACH = 8.0
 
 /** Below this many splits in a row a run of points is cut where it fits worst, then in half. */
 private const val MOST_SPLITS = 14
@@ -40,12 +55,52 @@ internal class Curve(val start: Point, val handle1: Point, val handle2: Point, v
     }
 }
 
+/** An end this close to another line, in pixels, belongs on it. */
+private const val ON_LINE = 1.5
+
+/** Over this many points, a line bends towards the one it ends on. */
+private const val BEND_ONTO_LINE = 12
+
+/**
+ * Turns all strokes into curves. Smoothing moves a line away from the ends of others that sat on it,
+ * so those are moved along: no gap opens, and no end sticks out on the other side.
+ */
+internal fun List<Stroke>.toCurves(): List<List<Curve>> {
+    val curves = map { it.toCurves() }
+    val lineAt = HashMap<Pair<Int, Int>, Int>()
+    forEachIndexed { line, stroke ->
+        val inside = if (stroke.closed) stroke.points else stroke.points.drop(1).dropLast(1)
+        for (point in inside) lineAt[point.x.toInt() to point.y.toInt()] = line
+    }
+
+    fun movedEnd(line: Int, end: Point): Point? {
+        val x = end.x.toInt()
+        val y = end.y.toInt()
+        val under = (-1..1).flatMap { dy -> (-1..1).mapNotNull { dx -> lineAt[x + dx to y + dy] } }
+            .firstOrNull { it != line } ?: return null
+        val smooth = curves[under].flatMap { curve ->
+            val steps = curve.start.distanceTo(curve.end).toInt() + 10
+            (0..steps).map { curve.at(it / steps.toDouble()) }
+        }
+        return smooth.minBy { it.distanceTo(end) }.takeIf { it.distanceTo(end) <= FARTHEST_MOVE + TOLERANCE + ON_LINE }
+    }
+
+    return mapIndexed { line, stroke ->
+        if (stroke.closed) return@mapIndexed curves[line]
+        val start = movedEnd(line, stroke.points.first())
+        val end = movedEnd(line, stroke.points.last())
+        if (start == null && end == null) return@mapIndexed curves[line]
+        val moved = stroke.points.endingAt(end, BEND_ONTO_LINE).asReversed().endingAt(start, BEND_ONTO_LINE).asReversed()
+        Stroke(moved, closed = false).toCurves()
+    }
+}
+
 /** Replaces the pixel steps of a stroke with a few smooth curves, each starting where the last one ended. */
 internal fun Stroke.toCurves(): List<Curve> {
     val path = (if (closed) points + points.first() else points).evenlySpaced()
     val corners = path.cornersInside(closed)
 
-    if (closed && corners.isEmpty()) return path.smoothed(closed = true).toCurvesAround()
+    if (closed && corners.isEmpty()) return path.smoothed(closed = true, SMOOTHING).toCurvesAround()
 
     // A ring starts at a corner, so that no other place in it shows a kink.
     val cuts: List<Int>
@@ -59,7 +114,7 @@ internal fun Stroke.toCurves(): List<Curve> {
         cuts = listOf(0) + corners + (path.size - 1)
     }
     return cuts.distinct().zipWithNext().flatMap { (from, to) ->
-        val piece = run.subList(from, to + 1).smoothed(closed = false)
+        val piece = run.subList(from, to + 1).smoothed(closed = false, SMOOTHING)
         fitCurves(piece, piece.directionAtStart(), piece.asReversed().directionAtStart())
     }
 }
@@ -92,7 +147,7 @@ private fun List<Point>.travelled(): DoubleArray {
 /** Where the line turns sharply, in order. In a [closed] line, the last point is the first one again. */
 private fun List<Point>.cornersInside(closed: Boolean): List<Int> {
     val reach = (CORNER_REACH / STEP).roundToInt()
-    val soft = smoothed(closed)
+    val soft = smoothed(closed, SMOOTHING_FOR_CORNERS)
     val around = size - 1
     if (around <= 2 * reach) return emptyList()
 
@@ -113,10 +168,15 @@ private fun List<Point>.cornersInside(closed: Boolean): List<Int> {
     return corners
 }
 
-/** Averages each point with those near it, the nearest counting most. The ends of an open line stay in place. */
-private fun List<Point>.smoothed(closed: Boolean): List<Point> {
+/**
+ * Averages each point with those near it, up to about [smoothing] pixels away, the nearest counting most.
+ * The ends of an open line stay in place.
+ */
+private fun List<Point>.smoothed(closed: Boolean, smoothing: Double): List<Point> {
     if (size < 5) return this
-    val spread = if (closed) 1 / STEP else min(1 / STEP, size / 8.0)
+    val share = if (closed) SMOOTHED_SHARE_OF_RING else SMOOTHED_SHARE
+    val least = min(LEAST_SMOOTHING / STEP, size / 8.0)
+    val spread = min(smoothing / STEP, size * share).coerceAtLeast(least)
     val radius = ceil(3 * spread).toInt().coerceAtMost(size - 2)
     val weights = DoubleArray(radius + 1) { exp(-0.5 * (it / spread) * (it / spread)) }
     val total = weights[0] + 2 * weights.drop(1).sum()
@@ -132,7 +192,8 @@ private fun List<Point>.smoothed(closed: Boolean): List<Point> {
         if (!closed && (i == 0 || i == lastIndex)) return@List this[i]
         var sum = this[i] * weights[0]
         for (k in 1..radius) sum += (near(i - k) + near(i + k)) * weights[k]
-        sum / total
+        val move = sum / total - this[i]
+        this[i] + move * min(1.0, FARTHEST_MOVE / move.length().coerceAtLeast(1e-12))
     }
 }
 

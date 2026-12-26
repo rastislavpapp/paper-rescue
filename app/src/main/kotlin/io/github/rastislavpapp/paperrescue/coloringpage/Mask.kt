@@ -76,9 +76,9 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
         }
     }
 
-    /** Roughly how far each marked pixel is from the nearest empty one. */
+    /** Roughly how far each marked pixel is from the nearest empty one. Outside the image, all is empty. */
     fun depth(): FloatArray {
-        val depth = FloatArray(marks.size) { if (marks[it]) 1e6f else 0f }
+        val depth = FloatArray(marks.size) { if (!marks[it]) 0f else if (isOnEdge(it)) 1f else 1e6f }
         // Two sweeps, each looking back at the pixels it has already passed.
         fun sweep(i: Int, back: Int) {
             val straight = min(depth[i + back], depth[i + back * width]) + 1.0
@@ -88,6 +88,12 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
         for (y in 1 until height - 1) for (x in 1 until width - 1) sweep(y * width + x, -1)
         for (y in height - 2 downTo 1) for (x in width - 2 downTo 1) sweep(y * width + x, 1)
         return depth
+    }
+
+    private fun isOnEdge(i: Int): Boolean {
+        val x = i % width
+        val y = i / width
+        return x == 0 || y == 0 || x == width - 1 || y == height - 1
     }
 }
 

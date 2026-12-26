@@ -8,6 +8,7 @@
 package io.github.rastislavpapp.paperrescue.coloringpage
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -130,7 +131,31 @@ class LineCleanupTest {
 
         assertTrue("${curves.size} curves", curves.size <= 6)
         for ((a, b) in curves.zipWithNext()) assertEquals(0.0, a.end.distanceTo(b.start), 0.01)
-        for (point in stroke.points) assertTrue(curves.distanceTo(point) < 2.5)
+        for (point in stroke.points) assertTrue(curves.distanceTo(point) < 4)
+    }
+
+    @Test
+    fun `small bumps in a long line are evened out`() {
+        val lines = lines { for (x in 5..94) mark(x, 50 + (1.5 * sin(x / 2.0)).roundToInt()) }
+
+        val curves = lines.strokes().single().toCurves()
+
+        val heights = curves.flatMap { curve -> (0..20).map { curve.at(it / 20.0) } }
+            .filter { it.x in 15.0..85.0 }.map { it.y }
+        assertTrue("${heights.min()} to ${heights.max()}", heights.max() - heights.min() < 1.0)
+    }
+
+    @Test
+    fun `a small ring keeps its size`() {
+        val lines = lines {
+            for (y in 0..99) for (x in 0..99) if (hypot(x - 50.0, y - 50.0) in 9.5..10.5) mark(x, y)
+        }.thinned()
+
+        val curves = lines.strokes().single().toCurves()
+
+        for (onRing in listOf(Point(60.5, 50.5), Point(50.5, 60.5), Point(40.5, 50.5), Point(50.5, 40.5))) {
+            assertTrue(curves.distanceTo(onRing) < 1.0)
+        }
     }
 
     @Test
@@ -144,6 +169,140 @@ class LineCleanupTest {
 
         assertTrue(curves.distanceTo(Point(20.5, 20.5)) < 1.0)
     }
+
+    @Test
+    fun `of two lines side by side, only the longer one stays`() {
+        val lines = lines {
+            for (x in 5..94) mark(x, 50)
+            for (x in 10..80) mark(x, 56)
+        }
+
+        val stroke = lines.strokes().withoutDoubles(100, 100).single()
+
+        assertTrue(stroke.points.all { it.y == 50.5 })
+    }
+
+    @Test
+    fun `lines with room for a pencil between them both stay`() {
+        val lines = lines {
+            for (x in 5..94) mark(x, 50)
+            for (x in 10..80) mark(x, 62)
+        }
+
+        assertEquals(2, lines.strokes().withoutDoubles(100, 100).size)
+    }
+
+    @Test
+    fun `lines that cross both stay whole`() {
+        val across = Stroke((5..94).map { Point(it + 0.5, 50.5) }, closed = false)
+        val down = Stroke((10..80).map { Point(50.5, it + 0.5) }, closed = false)
+
+        val strokes = listOf(across, down).withoutDoubles(100, 100)
+
+        assertEquals(listOf(90, 71), strokes.map { it.points.size })
+    }
+
+    @Test
+    fun `where a line leaves the one beside it, its rest starts from that one`() {
+        val long = Stroke((5..94).map { Point(it + 0.5, 50.5) }, closed = false)
+        val leaving = Stroke((10..50).map { Point(it + 0.5, 56.5) } + (57..90).map { Point(50.5, it + 0.5) }, closed = false)
+
+        val rest = listOf(long, leaving).withoutDoubles(100, 100).last()
+
+        assertEquals(50.5, rest.points.first().y, 0.01)
+        assertEquals(90.5, rest.points.last().y, 0.01)
+    }
+
+    @Test
+    fun `the two sides of one narrow ring both stay`() {
+        val ring = lines {
+            for (x in 20..80) {
+                mark(x, 50)
+                mark(x, 56)
+            }
+            for (y in 51..55) {
+                mark(20, y)
+                mark(80, y)
+            }
+        }
+
+        val stroke = ring.strokes().withoutDoubles(100, 100).single()
+
+        assertTrue(stroke.closed)
+    }
+
+    @Test
+    fun `a pupil close inside an iris stays`() {
+        val rings = lines {
+            for (y in 0..99) for (x in 0..99) {
+                val away = hypot(x - 50.0, y - 50.0)
+                if (away in 9.5..10.5 || away in 15.5..16.5) mark(x, y)
+            }
+        }.thinned()
+
+        assertEquals(2, rings.strokes().withoutDoubles(100, 100).size)
+    }
+
+    @Test
+    fun `a line cut in two by a gap becomes one`() {
+        val stroke = listOf(row(5..40, 50.5), row(55..94, 50.5)).joined(widestGap = 20.0).single()
+
+        assertEquals(listOf(5.5, 94.5), listOf(stroke.points.first().x, stroke.points.last().x).sorted())
+    }
+
+    @Test
+    fun `lines beside each other or too far apart are not joined`() {
+        assertEquals(2, listOf(row(5..40, 50.5), row(45..94, 62.5)).joined(widestGap = 20.0).size)
+        assertEquals(2, listOf(row(5..40, 50.5), row(65..94, 50.5)).joined(widestGap = 20.0).size)
+    }
+
+    @Test
+    fun `lines on both sides of another one are not joined through it`() {
+        val strokes = listOf(row(5..40, 50.5), row(55..94, 50.5), column(47.5, 10..90))
+
+        assertEquals(3, strokes.joined(widestGap = 20.0).size)
+    }
+
+    @Test
+    fun `at a fork, the line that goes straight on becomes one`() {
+        val strokes = listOf(row(5..50, 50.5), row(50..94, 50.5), column(50.5, 50..90)).joined(widestGap = 0.0)
+
+        assertEquals(listOf(41, 90), strokes.map { it.points.size }.sorted())
+    }
+
+    @Test
+    fun `an arc whose ends nearly meet becomes a ring`() {
+        val arc = Stroke((10..350).map { Math.toRadians(it.toDouble()) }.map { Point(50 + 30 * cos(it), 50 + 30 * sin(it)) }, false)
+
+        assertTrue(listOf(arc).joined(widestGap = 20.0).single().closed)
+    }
+
+    @Test
+    fun `a loose end reaches the line just ahead of it, but not one far away`() {
+        val wall = column(60.5, 5..95)
+
+        fun endOf(line: Stroke) = listOf(line, wall).reachingLines(widestGap = 14.0).first().points.last().x
+
+        assertEquals(60.5, endOf(row(5..50, 50.5)), 1.5)
+        assertEquals(40.5, endOf(row(5..40, 50.5)), 0.01)
+    }
+
+    @Test
+    fun `an end stays on a line that smoothing moves`() {
+        val wavy = Stroke((5..195).map { Point(it + 0.5, 50.5 + 4 * sin(it / 5.0)) }, closed = false)
+        val top = wavy.points.maxBy { it.y }
+        val side = Stroke((0..50).map { Point(top.x, top.y + it) }, closed = false)
+
+        val curves = listOf(wavy, side).toCurves()
+
+        // The curve is measured at points up to 2 pixels apart.
+        val away = curves[0].distanceTo(curves[1].first().start)
+        assertTrue("$away away", away < 1.0)
+    }
+
+    private fun row(xs: IntRange, y: Double) = Stroke(xs.map { Point(it + 0.5, y) }, closed = false)
+
+    private fun column(x: Double, ys: IntRange) = Stroke(ys.map { Point(x, it + 0.5) }, closed = false)
 
     private fun List<Curve>.distanceTo(point: Point): Double =
         minOf { curve -> (0..100).minOf { curve.at(it / 100.0).distanceTo(point) } }

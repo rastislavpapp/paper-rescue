@@ -30,9 +30,18 @@ private const val LONGEST_TWIG = 20
 /** Lines with a weaker color change go if there are many of them close together, such as in water or bark. */
 private const val WEAK_BELOW = 45
 
+/** Lines that go on in each other after a gap of up to this many pixels become one. */
+private const val WIDEST_GAP = 24.0
+
+/** A loose end goes on to a line that is up to this many pixels ahead. */
+private const val WIDEST_GAP_AHEAD = 14.0
+
 private const val LINE_WIDTH = 3f
 
-/** Draws the borders between colors, and the drawn outlines, as thin black lines on white. */
+/**
+ * Draws the borders between colors, and the drawn outlines, as thin black lines on white.
+ * Dark areas get only their lines too, even pupils, so that everything can be colored.
+ */
 fun toColoringPage(image: Bitmap): Bitmap {
     val prepared = onWhiteBackground(resized(image))
     val width = prepared.width
@@ -49,13 +58,17 @@ fun toColoringPage(image: Bitmap): Bitmap {
             LONGEST_TWIG, SHORTEST_LINE, SHORTEST_STRONG_LINE, STRONG_FROM, found.strength,
             isWeak = weakLines(found.strength, outlines)
         )
-        .map { it.toCurves() }
-    val solid = joinedTo(lines, findSolidAreas(brightness, found.borders))
+        .joined(widestGap = 0.0)
+        .withoutDoubles(width, height)
+        .joined(WIDEST_GAP)
+        .reachingLines(WIDEST_GAP_AHEAD)
+        .toCurves()
 
-    for (i in pixels.indices) pixels[i] = if (solid[i]) Color.BLACK else Color.WHITE
     return createBitmap(width, height).apply {
-        setPixels(pixels, 0, width, 0, 0, width, height)
-        Canvas(this).drawPath(pathOf(curves), pen())
+        Canvas(this).apply {
+            drawColor(Color.WHITE)
+            drawPath(pathOf(curves), pen())
+        }
     }
 }
 
@@ -123,13 +136,4 @@ private fun weakLines(strength: Layer, outlines: Mask): (List<Point>) -> Boolean
         val pixels = points.map { it.y.toInt() * strength.width + it.x.toInt() }
         pixels.count { besideOutline[it] } <= pixels.size / 2 && pixels.map { strength[it] }.average() < WEAK_BELOW
     }
-}
-
-/** Makes the [solid] areas reach the [lines] around them, so that no white shows between. */
-private fun joinedTo(lines: Mask, solid: Mask): Mask =
-    smoothed(solid or lines.grown(1)) and solid.grown(2)
-
-private fun smoothed(ink: Mask): Mask {
-    val soft = Layer(ink.width, ink.height) { if (ink[it]) 1f else 0f }.blurred(1).blurred(1)
-    return Mask(ink.width, ink.height) { soft[it] > 0.45f }
 }
