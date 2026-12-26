@@ -83,8 +83,10 @@ class ComparePages {
         File(report, "report.txt").writeText(text.toString())
     }
 
-    private fun convert(image: File, into: File) =
-        save(toColoringPage(BitmapFactory.decodeFile(image.path)), File(into, "${image.nameWithoutExtension}.png"))
+    private fun convert(image: File, into: File) {
+        val page = toColoringPage(BitmapFactory.decodeFile(image.path))
+        save(page, File(into, "${image.nameWithoutExtension}.png"))
+    }
 
     private fun compare(name: String, original: File, old: File, new: File, text: StringBuilder): Compared? {
         val before = BitmapFactory.decodeFile(old.path).ink()
