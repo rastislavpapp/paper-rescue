@@ -11,8 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import org.junit.Assert.assertEquals
@@ -58,6 +56,21 @@ class ColoringPageTest {
     }
 
     @Test
+    fun `a drawn outline that reaches the edge of the image still becomes one line`() {
+        val yellow = Color.rgb(245, 210, 45)
+
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(350f, 350f, 200f, fill(yellow))
+                drawCircle(350f, 350f, 200f, outline(Color.BLACK, 6f))
+                drawLine(350f, 0f, 350f, 150f, outline(Color.BLACK, 6f))
+            }
+        )
+
+        assertEquals(2, page.linesAcrossMiddle())
+    }
+
+    @Test
     fun `a large area of nearly the same color as its surroundings gets a border`() {
         val pink = Color.rgb(255, 180, 220)
         val cheek = Color.rgb(255, 155, 220)
@@ -92,43 +105,10 @@ class ColoringPageTest {
     }
 
     @Test
-    fun `a small black area stays solid`() {
+    fun `a small black area, such as a pupil, keeps only its border`() {
         val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 15f, fill(Color.BLACK)) })
 
-        assertEquals(Color.BLACK, page[700, 700])
-    }
-
-    @Test
-    fun `a pupil stays solid even if a thin line joins it to a large dark area`() {
-        val page = toColoringPage(
-            image(Color.WHITE) {
-                drawCircle(350f, 350f, 15f, fill(Color.BLACK))
-                drawRect(350f, 349f, 500f, 351f, fill(Color.BLACK))
-                drawRect(500f, 200f, 700f, 500f, fill(Color.BLACK))
-            }
-        )
-
-        assertEquals(Color.BLACK, page[700, 700])
-        assertEquals(Color.WHITE, page[1200, 700])
-    }
-
-    @Test
-    fun `a shadow with soft edges does not become solid`() {
-        val shadow = Paint().apply {
-            shader = RadialGradient(350f, 350f, 120f, Color.BLACK, Color.WHITE, Shader.TileMode.CLAMP)
-        }
-
-        val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 120f, shadow) })
-
-        assertEquals(Color.WHITE, page[700, 700])
-    }
-
-    @Test
-    fun `a dark spot in a dark background does not become solid`() {
-        val page = toColoringPage(
-            image(Color.rgb(75, 75, 75)) { drawCircle(350f, 350f, 15f, fill(Color.rgb(20, 20, 20))) }
-        )
-
+        assertEquals(2, page.linesAcrossMiddle())
         assertEquals(Color.WHITE, page[700, 700])
     }
 

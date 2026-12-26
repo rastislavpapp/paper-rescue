@@ -28,7 +28,8 @@ internal data class Point(val x: Double, val y: Double) {
     operator fun div(divisor: Double) = Point(x / divisor, y / divisor)
     operator fun unaryMinus() = Point(-x, -y)
     infix fun dot(other: Point) = x * other.x + y * other.y
-    fun distanceTo(other: Point) = hypot(x - other.x, y - other.y)
+    fun distanceTo(other: Point) = (this - other).length()
+    fun length() = hypot(x, y)
 }
 
 /** Where lines end or meet. A line that starts and ends in the same node is in [lines] twice. */
