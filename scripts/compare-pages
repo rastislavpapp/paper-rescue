@@ -24,6 +24,11 @@ if [[ ${1:-} == --approve ]]; then
     exit
 fi
 
+if [[ ! -d $data/coloring-pages ]]; then
+    echo "No test images: put them in $data/coloring-pages." >&2
+    exit 1
+fi
+
 if [[ $# == 2 ]]; then
     export PAGES_BEFORE=$(realpath "$1") PAGES_AFTER=$(realpath "$2") PAGES_CONVERT=no
 elif [[ $# == 0 ]]; then
