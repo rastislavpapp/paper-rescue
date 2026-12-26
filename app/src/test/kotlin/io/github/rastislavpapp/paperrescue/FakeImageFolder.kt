@@ -73,8 +73,11 @@ class FakeImageFolder : DocumentsProvider() {
         place = "Elsewhere/Paper Rescue"
     }
 
-    override fun queryDocument(documentId: String, projection: Array<String>?): Cursor =
-        MatrixCursor(projection ?: COLUMNS).apply { addFile(documentId, fileFor(documentId)) }
+    override fun queryDocument(documentId: String, projection: Array<String>?): Cursor {
+        // Finds the file first: a cursor left open by the exception would leak.
+        val file = fileFor(documentId)
+        return MatrixCursor(projection ?: COLUMNS).apply { addFile(documentId, file) }
+    }
 
     override fun queryChildDocuments(parentId: String, projection: Array<String>?, sortOrder: String?): Cursor {
         val folder = fileFor(parentId)

@@ -267,7 +267,7 @@ class CollectionsTest : AppTest() {
         val shared = shareSheet.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
             .getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
         assertEquals(CASTLE, shared.lastPathSegment)
-        assertArrayEquals(folder.bytes(CASTLE), app.contentResolver.openInputStream(shared)!!.readBytes())
+        assertArrayEquals(folder.bytes(CASTLE), app.contentResolver.openInputStream(shared)!!.use { it.readBytes() })
     }
 
     @Test
