@@ -21,4 +21,4 @@ jobs:
       # which setup-gradle has done on every run since v4.
       - uses: gradle/actions/setup-gradle@v6
 
-      - run: ./gradlew assembleDebug test
+      - run: ./gradlew assembleDebug test lintDebug
