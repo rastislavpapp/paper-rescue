@@ -66,7 +66,7 @@ class CollectionsTest : AppTest() {
         assertFalse(model.choosingCollection)
         pickFolder()
         assertTrue(model.choosingCollection)
-        doAndWait { model.addToNewCollection(" Frozen ") }
+        doAndWait { model.addToNewCollection(" Frozen ", imageToAdd()) }
 
         assertFalse(model.choosingCollection)
         assertEquals(R.string.added, model.message)
@@ -79,10 +79,10 @@ class CollectionsTest : AppTest() {
         useFolder()
         convert(images.add(CASTLE, redImage()))
 
-        doAndWait { model.save() }
-        doAndWait { model.addToNewCollection("Frozen") }
-        doAndWait { model.addToNewCollection("Castles") }
-        doAndWait { model.addTo(idOf("Frozen")) }
+        doAndWait { model.save(newColoringPage()) }
+        doAndWait { model.addToNewCollection("Frozen", imageToAdd()) }
+        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
 
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE), "Castles" to listOf(CASTLE_PAGE)), collections())
         assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
@@ -96,7 +96,7 @@ class CollectionsTest : AppTest() {
         assertEquals(listOf("Cars", "Frozen"), collections().keys.toList())
 
         convert(images.add("olaf.png", redImage()))
-        doAndWait { model.addTo(idOf("Frozen")) }
+        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
 
         assertEquals(listOf("Frozen", "Cars"), collections().keys.toList())
         assertEquals(listOf(CASTLE_PAGE, OLAF_PAGE), collections()["Frozen"])
@@ -107,7 +107,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         keepIn("Frozen", CASTLE)
         convert(images.add(CASTLE, redImage()))
-        doAndWait { model.addTo(idOf("Frozen")) }
+        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
 
         assertEquals(listOf(CASTLE_PAGE, "castle-2-coloring-page.png"), collections()["Frozen"])
     }
@@ -119,7 +119,7 @@ class CollectionsTest : AppTest() {
         folder.refusesWrites = true
 
         convert(images.add("olaf.png", redImage()))
-        doAndWait { model.addTo(idOf("Frozen")) }
+        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
 
         assertEquals(R.string.add_failed, model.message)
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
@@ -131,7 +131,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         convert(images.add(CASTLE, redImage()))
 
-        model.addToNewCollection("Frozen")
+        model.addToNewCollection("Frozen", imageToAdd())
         model.back()
         waitUntil { !model.busy }
 
@@ -188,7 +188,7 @@ class CollectionsTest : AppTest() {
     fun `removing from a collection leaves the image and the other collections`() {
         useFolder()
         keepIn("Frozen", CASTLE)
-        doAndWait { model.addToNewCollection("Castles") }
+        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
 
         doAndWait { model.removeFromCollection(idOf("Frozen"), setOf(CASTLE_PAGE)) }
 
@@ -216,15 +216,43 @@ class CollectionsTest : AppTest() {
         keepIn("Frozen", CASTLE)
         openCollections()
         model.openKept(CASTLE_PAGE)
-        waitUntil { (model.screen as Screen.Kept).image != null }
+        waitUntil { imageOnScreen != null }
 
         model.openKept(model.contents.image(CASTLE_PAGE)!!.original!!)
         assertEquals(CASTLE, (model.screen as Screen.Kept).name)
-        doAndWait { model.addTo(idOf("Frozen")) }
+        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
 
         assertEquals(listOf(CASTLE_PAGE, CASTLE), collections()["Frozen"])
         model.back()
         assertEquals(CASTLE_PAGE, (model.screen as Screen.Kept).name)
+    }
+
+    @Test
+    fun `a kept image that cannot be opened closes, with a message`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        model.back()
+        openCollections()
+        folder.lose(CASTLE_PAGE)
+
+        model.openKept(CASTLE_PAGE)
+        waitUntil { model.screen == Screen.Collections }
+
+        assertEquals(R.string.open_failed, model.message)
+    }
+
+    @Test
+    fun `opening an image that is open already goes back to it`() {
+        useFolder()
+        keepIn("Frozen", CASTLE)
+        model.back()
+        openCollections()
+        model.openKept(CASTLE_PAGE)
+        model.openKept(CASTLE)
+
+        model.openKept(CASTLE_PAGE)
+
+        assertEquals(listOf(Screen.Start, Screen.Collections, Screen.Kept(CASTLE_PAGE)), model.screens)
     }
 
     @Test
@@ -246,7 +274,7 @@ class CollectionsTest : AppTest() {
     fun `deleting asks first and says which collections are affected`() {
         useFolder()
         keepIn("Frozen", CASTLE)
-        doAndWait { model.addToNewCollection("Castles") }
+        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
         doAndWait { model.createCollection("Cars") }
 
         model.askToDelete(setOf(CASTLE_PAGE))
@@ -360,6 +388,7 @@ class CollectionsTest : AppTest() {
     fun `an open image that is deleted elsewhere closes when the user comes back`() {
         useFolder()
         keepIn("Frozen", CASTLE)
+        model.back()
         openCollections()
         model.openKept(CASTLE_PAGE)
         folder.lose(CASTLE_PAGE)
@@ -379,7 +408,7 @@ class CollectionsTest : AppTest() {
 
         doAndWait { model.openCollections() }
         assertTrue(model.folderNeeded)
-        assertEquals(Screen.Result::class, model.screen::class)
+        assertEquals(CASTLE_PAGE, model.keptAs(model.screen as Screen.Result))
 
         folder.unreachable = false
         pickFolder()
@@ -626,7 +655,7 @@ class CollectionsTest : AppTest() {
 
     private fun keepIn(newCollection: String, image: String) {
         convert(images.add(image, redImage()))
-        doAndWait { model.addToNewCollection(newCollection) }
+        doAndWait { model.addToNewCollection(newCollection, imageToAdd()) }
     }
 
     private fun openCollections() {

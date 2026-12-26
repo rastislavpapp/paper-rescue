@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -27,8 +28,9 @@ class MainViewModelTest : AppTest() {
     fun `opening an image shows progress, then the result`() {
         model.open(images.add("image", redImage()))
 
-        assertEquals(Screen.Converting, model.screen)
-        waitUntil { model.screen is Screen.Result }
+        assertTrue(model.screen is Screen.Result)
+        assertNull(imageOnScreen)
+        waitUntil { imageOnScreen != null }
         assertNull(model.message)
     }
 
@@ -44,7 +46,7 @@ class MainViewModelTest : AppTest() {
     fun `a shared image is opened only once, so a rotation does not bring it back`() {
         val shared = images.add("shared", redImage())
         model.openSharedImage(shared)
-        waitUntil { model.screen is Screen.Result }
+        waitUntil { imageOnScreen != null }
         val result = model.screen
 
         model.openSharedImage(shared)
@@ -54,11 +56,39 @@ class MainViewModelTest : AppTest() {
     }
 
     @Test
+    fun `Back from a shared image leaves the app, so the start screen is not on its way`() {
+        model.openSharedImage(images.add("shared", redImage()))
+
+        assertEquals(listOf(model.screen), model.backStack)
+    }
+
+    @Test
+    fun `two results of the same image are different screens`() {
+        val image = images.add("image", redImage())
+        model.open(image)
+        val first = model.screen
+        model.open(image)
+
+        assertNotEquals(first, model.screen)
+        assertNotEquals(first.toString(), model.screen.toString())
+        assertFalse(first.toString().contains("@"))
+    }
+
+    @Test
+    fun `a shared image that cannot be opened is no longer what Back leaves`() {
+        model.openSharedImage(images.addBroken("broken"))
+        waitUntil { model.screen == Screen.Start }
+
+        assertFalse(model.openedByShare)
+    }
+
+    @Test
     fun `sharing without an image shows a message`() {
         model.openSharedImage(null)
 
         assertEquals(Screen.Start, model.screen)
         assertEquals(R.string.open_failed, model.message)
+        assertFalse(model.openedByShare)
     }
 
     @Test
@@ -66,7 +96,7 @@ class MainViewModelTest : AppTest() {
         val castle = images.add("castle.png", redImage())
         convert(castle)
 
-        model.save()
+        model.save(newColoringPage())
         waitUntil { model.folderNeeded }
         pickFolder()
 
@@ -78,7 +108,7 @@ class MainViewModelTest : AppTest() {
     @Test
     fun `without a folder nothing is kept, and the next save asks again`() {
         convert(images.add("castle.png", redImage()))
-        model.save()
+        model.save(newColoringPage())
         waitUntil { model.folderNeeded }
         model.folderPickerOpened()
 
@@ -86,20 +116,25 @@ class MainViewModelTest : AppTest() {
         assertFalse(model.folderNeeded)
         assertNull(model.message)
 
-        model.save()
+        model.save(newColoringPage())
         waitUntil { model.folderNeeded }
         assertEquals(emptySet<String>(), folder.names)
     }
 
     @Test
-    fun `saving the same result again keeps it once`() {
+    fun `a saved result stays on screen as the kept image, and saving it again keeps it once`() {
         useFolder()
         convert(images.add("castle.png", redImage()))
+        val result = model.screen as Screen.Result
+        val coloringPage = newColoringPage()
 
-        model.save()
-        doAndWait { model.save() }
-        doAndWait { model.save() }
+        model.save(coloringPage)
+        doAndWait { model.save(coloringPage) }
+        doAndWait { model.save(coloringPage) }
 
+        assertSame(result, model.screen)
+        assertEquals("castle-coloring-page.png", model.keptAs(result))
+        assertSame(coloringPage.image, imageOnScreen)
         assertEquals(setOf("castle.png", "castle-coloring-page.png", "collections.json"), folder.names)
         assertEquals(R.string.saved, model.message)
     }
@@ -110,12 +145,12 @@ class MainViewModelTest : AppTest() {
         convert(images.add("castle.png", redImage()))
 
         folder.failsToRenameTo = "castle-coloring-page.png"
-        doAndWait { model.save() }
+        doAndWait { model.save(newColoringPage()) }
         assertEquals(R.string.save_failed, model.message)
         assertEquals(emptySet<String>(), folder.names)
 
         folder.failsToRenameTo = null
-        doAndWait { model.save() }
+        doAndWait { model.save(newColoringPage()) }
         assertEquals(R.string.saved, model.message)
     }
 
@@ -125,7 +160,7 @@ class MainViewModelTest : AppTest() {
         folder.gain("Castle-Coloring-Page.png", redImage())
         convert(images.add("castle.jpg", redImage()))
 
-        doAndWait { model.save() }
+        doAndWait { model.save(newColoringPage()) }
 
         assertTrue("${folder.names}", folder.names.containsAll(setOf("castle-2.jpg", "castle-2-coloring-page.png")))
     }
@@ -135,7 +170,7 @@ class MainViewModelTest : AppTest() {
         useFolder()
         convert(images.add("a: b", redImage()))
 
-        doAndWait { model.save() }
+        doAndWait { model.save(newColoringPage()) }
 
         assertTrue("${folder.names}", folder.names.containsAll(setOf("a_ b.png", "a_ b-coloring-page.png")))
     }
@@ -143,27 +178,44 @@ class MainViewModelTest : AppTest() {
     @Test
     fun `the cached copy of the original goes away with the result`() {
         convert(images.add("castle.png", redImage()))
-        val copies = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "originals")
-        assertEquals(1, copies.list()!!.size)
+        assertEquals(1, cachedCopies().size)
 
         model.back()
 
-        assertEquals(0, copies.list()!!.size)
+        assertEquals(0, cachedCopies().size)
+    }
+
+    private fun cachedCopies() =
+        File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "originals").list()!!.toList()
+
+    @Test
+    fun `Back while the original is still being copied leaves no copy behind`() {
+        val slow = images.addSlow("castle.png", redImage())
+        model.open(slow.uri)
+        assertNull(imageOnScreen)
+        slow.awaitOpened()
+
+        model.back()
+        slow.finish()
+        letBackgroundWorkFinish()
+
+        assertEquals(0, cachedCopies().size)
     }
 
     @Test
     fun `an abandoned image that fails late does not replace the next one`() {
         val abandoned = images.addSlowAndBroken("abandoned")
         model.open(abandoned.uri)
+        assertNull(imageOnScreen)
         abandoned.awaitOpened()
         model.back()
 
         model.open(images.add("next", redImage()))
-        waitUntil { model.screen is Screen.Result }
+        waitUntil { imageOnScreen != null }
         abandoned.finish()
         letBackgroundWorkFinish()
 
-        assertTrue("${model.screen}", model.screen is Screen.Result)
+        assertTrue("${model.screen}", model.screen is Screen.Result && imageOnScreen != null)
         assertNull(model.message)
     }
 }

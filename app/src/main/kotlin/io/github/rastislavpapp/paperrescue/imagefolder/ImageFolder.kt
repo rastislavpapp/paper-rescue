@@ -90,17 +90,9 @@ class ImageFolder(private val context: Context) {
 
     suspend fun refresh() = alone { publish(look()) }
 
-    /**
-     * Keeps a coloring page and its original, in no collection. Does nothing if [kept], the result of an earlier call,
-     * is still there.
-     */
-    suspend fun keep(coloringPage: Bitmap, original: OriginalCopy, kept: KeptImage?): KeptImage = alone {
+    /** Keeps a coloring page and its original, in no collection. */
+    suspend fun keep(coloringPage: Bitmap, original: OriginalCopy): KeptImage = alone {
         val before = look()
-        if (kept != null && before.files[kept.name]?.uri == kept.uri) {
-            publish(before)
-            return@alone kept
-        }
-
         val names = unusedNames(original, before.files.keys)
         val created = mutableListOf<Uri>()
         try {

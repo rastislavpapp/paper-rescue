@@ -12,6 +12,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Looper
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows.shadowOf
 
@@ -20,11 +22,43 @@ abstract class AppTest {
 
     protected val images = FakeImages.install()
     protected val folder = FakeImageFolder.install()
-    protected val model = MainViewModel(ApplicationProvider.getApplicationContext())
+    private val app = ApplicationProvider.getApplicationContext<PaperRescueApp>()
+    protected val model = MainViewModel.of(app)
+
+    /** The view models of the open screens, as NavDisplay keeps them. */
+    private val screenStores = mutableMapOf<Screen, ViewModelStore>()
+
+    /** The image on screen, null while it is being prepared. */
+    protected val imageOnScreen: Bitmap?
+        get() {
+            showScreens()
+            val store = screenStores[model.screen] ?: return null
+            return ViewModelProvider.create(store)[ImageViewModel::class].image
+        }
+
+    /** The new coloring page on screen, as the screen hands it over for keeping. */
+    protected fun newColoringPage() = ImageToAdd.NewColoringPage(model.screen as Screen.Result, imageOnScreen!!)
+
+    /** The image on screen, as the screen hands it over for adding to a collection. */
+    protected fun imageToAdd(): ImageToAdd = when (val screen = model.screen) {
+        is Screen.Kept -> ImageToAdd.InFolder(screen.name)
+        is Screen.Result -> model.keptAs(screen)?.let(ImageToAdd::InFolder) ?: newColoringPage()
+        else -> error("No image on $screen")
+    }
+
+    /** Does what NavDisplay does: gives the screen on top its view model, and clears those of closed screens. */
+    private fun showScreens() {
+        (screenStores.keys - model.screens.toSet()).forEach { screenStores.remove(it)!!.clear() }
+        val screen = model.screen
+        val factory = model.imageFactory(screen) ?: return
+        screenStores.getOrPut(screen) {
+            ViewModelStore().also { ViewModelProvider.create(it, factory)[ImageViewModel::class] }
+        }
+    }
 
     protected fun convert(image: Uri) {
         model.open(image)
-        waitUntil { model.screen is Screen.Result }
+        waitUntil { imageOnScreen != null }
     }
 
     protected fun pickFolder() {
@@ -43,6 +77,7 @@ abstract class AppTest {
         val deadline = System.nanoTime() + 10_000_000_000
         while (!condition()) {
             check(System.nanoTime() < deadline) { "Timed out on ${model.screen}, message ${model.message}" }
+            showScreens()
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
@@ -51,6 +86,7 @@ abstract class AppTest {
     /** For checking that something does not happen, which leaves nothing to wait for. */
     protected fun letBackgroundWorkFinish() {
         repeat(50) {
+            showScreens()
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
