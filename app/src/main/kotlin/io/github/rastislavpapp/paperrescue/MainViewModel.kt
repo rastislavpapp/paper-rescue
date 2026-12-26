@@ -7,7 +7,7 @@
 
 package io.github.rastislavpapp.paperrescue
 
-import android.content.Context
+import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
@@ -70,7 +70,7 @@ class Deletion(val images: Set<String>, val collections: List<String>)
 
 /** Holds what is on screen, so that turning the phone does not lose the image. */
 class MainViewModel(
-    private val context: Context,
+    private val context: Application,
     private val imageFolder: ImageFolder,
     private val originalCopies: OriginalCopies
 ) : ViewModel() {

@@ -83,6 +83,13 @@ android {
         unitTests.all { it.maxHeapSize = "1g" }
     }
 
+    lint {
+        // A warning left in a report goes unread, so every warning fails the build.
+        warningsAsErrors = true
+        // Reported, but does not fail the build until the app has an icon.
+        informational += "MissingApplicationIcon"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
