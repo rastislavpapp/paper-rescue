@@ -174,7 +174,9 @@ private class LineGraph(private val mask: Mask) {
         remove(second)
         if (first.start === node) first.turnAround()
         if (second.end === node) second.turnAround()
-        add(Line(first.points + second.points.drop(1), first.start, second.end).apply { length = first.length + second.length })
+        val joined = Line(first.points + second.points.drop(1), first.start, second.end)
+        joined.length = first.length + second.length
+        add(joined)
     }
 
     /** Removes the shortest twigs first. The lines beside each one then join, and may be too long to be twigs. */

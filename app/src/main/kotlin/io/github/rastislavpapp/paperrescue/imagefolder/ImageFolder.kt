@@ -105,7 +105,8 @@ class ImageFolder(private val context: Context) {
                 created[i] = renamed.uri
                 renamed.checkName(name)
             }
-            write(before, before.list.copy(originals = before.list.originals + (names.coloringPage to names.original)))
+            val originals = before.list.originals + (names.coloringPage to names.original)
+            write(before, before.list.copy(originals = originals))
         } catch (e: Exception) {
             created.forEach(before.folder::deleteIfPossible)
             throw e
