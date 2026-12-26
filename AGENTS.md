@@ -34,8 +34,9 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Checking the conversion
 
 The conversion is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloringpage/`. Start at `toColoringPage`
-in `ColoringPage.kt`. After changing anything there, run `scripts/compare-pages` instead of viewing whole pages: images are what
-fills the context.
+in `ColoringPage.kt`. After changing what the conversion does, run `scripts/compare-pages` instead of viewing whole pages: images
+are what fills the context. A change that only reshapes code (splitting a line, renaming, moving a function) does not need it;
+reordering steps or touching arithmetic does.
 
 1. Read the printed report. Nothing changed: done. To compare two rules, use its `average` line: a good rule takes much
    from the background and little from the figures. Boxes for new test images go in `.test-data/figures.txt`.

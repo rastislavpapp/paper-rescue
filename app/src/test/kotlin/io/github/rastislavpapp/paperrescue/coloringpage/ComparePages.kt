@@ -17,6 +17,8 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +31,9 @@ private const val GAP = 6
 private const val COLUMNS = 4
 private const val ROWS = 3
 private const val MOST_SHEETS = 4
+
+/** More would not fit in the memory of a test run. */
+private const val CONVERTED_AT_ONCE = 4
 
 /**
  * Not a test, but a tool that needs Android's drawing classes. `scripts/compare-pages` runs it;
@@ -58,7 +63,7 @@ class ComparePages {
         val report = folder("PAGES_REPORT")!!
         val images = originals!!.listFiles()!!.filter { it.isFile }.sorted()
 
-        if (System.getenv("PAGES_CONVERT") == "yes") images.forEach { convert(it, after) }
+        if (System.getenv("PAGES_CONVERT") == "yes") convertAll(images, after)
 
         val text = StringBuilder("image: before -> after; only what changed\n")
         val unchanged = mutableListOf<String>()
@@ -81,6 +86,20 @@ class ComparePages {
         for (page in compared) save(page.overlay, File(report, "overlay/${page.name}.png"))
         File(report, "index.html").writeText(html(compared, images, before, after, report))
         File(report, "report.txt").writeText(text.toString())
+    }
+
+    private fun convertAll(images: List<File>, into: File) {
+        // The first image loads Robolectric's native code, which has to happen on the thread of the test.
+        images.firstOrNull()?.let { convert(it, into) }
+        val loader = Thread.currentThread().contextClassLoader
+        val pool = Executors.newFixedThreadPool(CONVERTED_AT_ONCE) { work ->
+            Thread(work).apply { contextClassLoader = loader }
+        }
+        try {
+            pool.invokeAll(images.drop(1).map { Callable { convert(it, into) } }).forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
     }
 
     private fun convert(image: File, into: File) {
