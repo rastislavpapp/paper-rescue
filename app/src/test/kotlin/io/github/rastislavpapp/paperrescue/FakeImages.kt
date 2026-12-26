@@ -36,14 +36,19 @@ class FakeImages : ContentProvider() {
 
     fun addBroken(name: String): Uri = add(name) { throw FileNotFoundException(name) }
 
+    /** An image that opens only once [SlowImage.finish] is called. */
+    fun addSlow(name: String, image: Bitmap): SlowImage = addSlow(name) { pngOf(image) }
+
     /** An image that fails to open, but only once [SlowImage.finish] is called. */
-    fun addSlowAndBroken(name: String): SlowImage {
+    fun addSlowAndBroken(name: String): SlowImage = addSlow(name) { throw FileNotFoundException(name) }
+
+    private fun addSlow(name: String, file: () -> File): SlowImage {
         val opened = CountDownLatch(1)
         val finished = CountDownLatch(1)
         val uri = add(name) {
             opened.countDown()
             finished.await(10, TimeUnit.SECONDS)
-            throw FileNotFoundException(name)
+            file()
         }
         return SlowImage(uri, opened, finished)
     }

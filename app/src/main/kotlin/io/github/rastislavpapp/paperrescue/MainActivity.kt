@@ -18,7 +18,6 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,8 +28,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.net.toUri
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
 import androidx.print.PrintHelper
 import io.github.rastislavpapp.paperrescue.ui.AllImagesScreen
 import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
@@ -47,7 +50,7 @@ private const val GITHUB_PAGE = "https://github.com/rastislavpapp/paper-rescue"
 
 class MainActivity : ComponentActivity() {
 
-    private val model: MainViewModel by viewModels()
+    private val model: MainViewModel by viewModels { MainViewModel.Factory }
 
     /** The system photo picker. It hands over only the chosen image, so it needs no permission. */
     private val pickImage = registerForActivityResult(PickVisualMedia()) { image ->
@@ -88,21 +91,17 @@ class MainActivity : ComponentActivity() {
                     if (model.folderNeeded) askForFolder()
                 }
 
-                BackHandler(enabled = model.screen != Screen.Start, onBack = ::back)
+                // Each screen keeps its own place, such as in a long list while one of its images is open.
+                NavDisplay(
+                    backStack = model.backStack,
+                    onBack = model::back,
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator()
+                    ),
+                    entryProvider = { screen -> NavEntry(screen) { Show(it, snackbars) } }
+                )
 
-                // Keeps the place in a long list while one of its images is open.
-                val places = rememberSaveableStateHolder()
-                val screen = model.screen
-                places.SaveableStateProvider(screen.key) { Show(screen, snackbars) }
-
-                if (model.choosingCollection) {
-                    ChooseCollectionDialog(
-                        collections = model.contents.collections,
-                        onChoose = model::addTo,
-                        onNew = model::addToNewCollection,
-                        onCancel = model::cancelChoosing
-                    )
-                }
                 model.deletion?.let {
                     DeleteImagesDialog(it, onDelete = model::confirmDeletion, onCancel = model::cancelDeletion)
                 }
@@ -126,26 +125,24 @@ class MainActivity : ComponentActivity() {
                 onGitHub = ::openGitHub
             )
 
-            Screen.Converting -> ImageScreen(
-                title = getString(R.string.coloring_page),
-                image = null,
-                actions = emptyList(),
-                snackbars = snackbars,
-                onBack = ::back
-            )
-
-            is Screen.Result -> ImageScreen(
-                title = getString(R.string.coloring_page),
-                image = screen.image,
-                actions = listOf(
-                    ImageAction(R.string.print) { print(screen.image, getString(R.string.coloring_page)) },
-                    ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
-                    ImageAction(R.string.save, !model.busy, model::save),
-                    ImageAction(R.string.share, !model.busy) { model.share(screen.image) }
-                ),
-                snackbars = snackbars,
-                onBack = ::back
-            )
+            // Once kept, it is shown as the kept image, without its view model and image going.
+            is Screen.Result -> {
+                val image = imageOf(screen)
+                val keptAs = model.keptAs(screen)
+                val coloringPage = image?.let { ImageToAdd.NewColoringPage(screen, it) }
+                ImageScreen(
+                    title = keptAs ?: getString(R.string.coloring_page),
+                    image = image,
+                    actions = when {
+                        keptAs != null -> keptImageActions(keptAs, image)
+                        coloringPage != null -> resultActions(coloringPage)
+                        else -> emptyList()
+                    },
+                    snackbars = snackbars,
+                    onBack = ::back
+                )
+                CollectionChoice(keptAs?.let(ImageToAdd::InFolder) ?: coloringPage)
+            }
 
             Screen.Collections -> CollectionsScreen(
                 contents = model.contents,
@@ -181,38 +178,56 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            is Screen.Kept -> ImageScreen(
-                title = screen.name,
-                image = screen.image,
-                actions = keptImageActions(screen),
-                snackbars = snackbars,
-                onBack = ::back
-            )
+            is Screen.Kept -> {
+                val image = imageOf(screen)
+                ImageScreen(
+                    title = screen.name,
+                    image = image,
+                    actions = keptImageActions(screen.name, image),
+                    snackbars = snackbars,
+                    onBack = ::back
+                )
+                CollectionChoice(ImageToAdd.InFolder(screen.name))
+            }
         }
     }
 
-    /** No Save, as the image is in the folder already. */
-    private fun keptImageActions(screen: Screen.Kept): List<ImageAction> {
-        val image = screen.image ?: return emptyList()
-        val original = model.contents.image(screen.name)?.original
-        return listOfNotNull(
-            ImageAction(R.string.print) { print(image, screen.name) },
-            ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
-            ImageAction(R.string.share, !model.busy) { model.shareKept(screen.name) },
-            original?.let { ImageAction(R.string.show_original) { model.openKept(it) } }
+    /** Asks for a collection for [image], null while there is none to add yet. */
+    @Composable
+    private fun CollectionChoice(image: ImageToAdd?) {
+        if (!model.choosingCollection || image == null) return
+        ChooseCollectionDialog(
+            collections = model.contents.collections,
+            onChoose = { model.addTo(it, image) },
+            onNew = { model.addToNewCollection(it, image) },
+            onCancel = model::cancelChoosing
         )
     }
 
-    /** Tells the screens apart for keeping their place. */
-    private val Screen.key: String
-        get() = when (this) {
-            Screen.Start -> "start"
-            Screen.Converting, is Screen.Result -> "result"
-            Screen.Collections -> "collections"
-            Screen.AllImages -> "all images"
-            is Screen.Collection -> "collection $id"
-            is Screen.Kept -> "image $name"
-        }
+    /** Keeping the coloring page turns these into [keptImageActions]. */
+    private fun resultActions(coloringPage: ImageToAdd.NewColoringPage) = listOf(
+        ImageAction(R.string.print) { print(coloringPage.image, getString(R.string.coloring_page)) },
+        ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
+        ImageAction(R.string.save, !model.busy) { model.save(coloringPage) },
+        ImageAction(R.string.share, !model.busy) { model.share(coloringPage.image) }
+    )
+
+    /** The image [screen] shows, from the view model that lives as long as the screen. Null until it is ready. */
+    @Composable
+    private fun imageOf(screen: Screen): Bitmap? =
+        viewModel<ImageViewModel>(factory = model.imageFactory(screen)).image
+
+    /** No Save, as the image [name] is in the folder already. */
+    private fun keptImageActions(name: String, image: Bitmap?): List<ImageAction> {
+        if (image == null) return emptyList()
+        val original = model.contents.image(name)?.original
+        return listOfNotNull(
+            ImageAction(R.string.print) { print(image, name) },
+            ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
+            ImageAction(R.string.share, !model.busy) { model.shareKept(name) },
+            original?.let { ImageAction(R.string.show_original) { model.openKept(it) } }
+        )
+    }
 
     /** Suggests a folder of its own under Pictures. The user can pick any other. */
     private fun askForFolder() {
@@ -228,16 +243,15 @@ class MainActivity : ComponentActivity() {
         try {
             pickFolder.launch(place)
         } catch (e: ActivityNotFoundException) {
-            Log.w("PaperRescue", "No folder picker", e)
+            Log.w(TAG, "No folder picker", e)
             model.folderPicked(null)
             model.show(R.string.no_folder_picker)
         }
     }
 
+    /** The back arrow of a screen. On the last screen Back goes through, it leaves for the app that shared the image. */
     private fun back() {
-        val leavesSharedImage = model.openedByShare &&
-            (model.screen is Screen.Result || model.screen == Screen.Converting)
-        if (leavesSharedImage) finish() else model.back()
+        if (model.backStack.size > 1) model.back() else finish()
     }
 
     /**
@@ -249,7 +263,7 @@ class MainActivity : ComponentActivity() {
             PrintHelper(this).apply { scaleMode = PrintHelper.SCALE_MODE_FIT }
                 .printBitmap(name, image)
         } catch (e: RuntimeException) {
-            Log.w("PaperRescue", "Cannot print", e)
+            Log.w(TAG, "Cannot print", e)
             model.show(R.string.print_failed)
         }
     }

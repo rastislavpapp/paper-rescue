@@ -1,0 +1,97 @@
+/*
+ * Paper Rescue - turns a colored image into a printed coloring page.
+ * Copyright (C) 2026 Rastislav Papp
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package io.github.rastislavpapp.paperrescue
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.core.graphics.createBitmap
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+class ImageViewModelTest {
+
+    private val image: Bitmap = createBitmap(4, 4)
+    private val store = ViewModelStore()
+    private var failures = 0
+
+    @Test
+    fun `the image is prepared in the background, then shown`() {
+        var preparedOn: Thread? = null
+        val model = create { preparedOn = Thread.currentThread(); image }
+        assertNull(model.image)
+
+        runMainThreadUntil { model.image != null }
+
+        assertSame(image, model.image)
+        assertFalse(preparedOn == Looper.getMainLooper().thread)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun `an image that cannot be prepared is reported, once`() {
+        val model = create { throw IOException("Broken") }
+
+        runMainThreadUntil { failures > 0 }
+        runMainThread()
+
+        assertEquals(1, failures)
+        assertNull(model.image)
+    }
+
+    @Test
+    fun `closing the screen stops the work, so its image and failure go nowhere`() {
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val model = create {
+            started.countDown()
+            finish.await(10, TimeUnit.SECONDS)
+            throw IOException("Too late")
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+
+        store.clear()
+        finish.countDown()
+        runMainThread()
+
+        assertNull(model.image)
+        assertEquals(0, failures)
+    }
+
+    private fun create(prepare: () -> Bitmap): ImageViewModel {
+        val factory = ImageViewModel.factory(onFailed = { failures++ }, prepare)
+        return ViewModelProvider.create(store, factory)[ImageViewModel::class]
+    }
+
+    private fun runMainThreadUntil(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Timed out" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    /** For checking that something does not happen, which leaves nothing to wait for. */
+    private fun runMainThread() = repeat(50) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(5)
+    }
+}

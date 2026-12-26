@@ -36,15 +36,30 @@ class OriginalCopy(private val context: Context, val file: File) {
     var name: String? = null
         private set
 
+    /** Set by [delete], which can come while [copyFrom] is still at work. */
+    private var deleted = false
+
     fun copyFrom(image: Uri) {
         name = nameOf(image)
         val input = context.contentResolver.openInputStream(image) ?: throw IOException("Cannot read $image")
-        input.use { from -> file.outputStream().use { from.copyTo(it) } }
+        input.use { from ->
+            val output = synchronized(this) {
+                if (deleted) throw IOException("The copy of $image is no longer needed")
+                file.outputStream()
+            }
+            output.use { from.copyTo(it) }
+        }
+        // Deleted while copying: what the copy wrote since must go too.
+        synchronized(this) { if (deleted) file.delete() }
     }
 
-    fun delete() {
+    fun delete() = synchronized(this) {
+        deleted = true
         file.delete()
     }
+
+    /** Tells the copies apart, so that the screens showing them have keys of their own. */
+    override fun toString() = "OriginalCopy(${file.name})"
 
     /** Any app can share an image, so a wrong answer only costs the name. */
     private fun nameOf(image: Uri): String? = try {
