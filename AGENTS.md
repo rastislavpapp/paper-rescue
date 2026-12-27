@@ -12,6 +12,18 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Rules for the app
+
+- **Fewest permissions:** each new Android permission needs the owner's explicit approval first, including one that a
+  dependency adds. Asking is welcome: say what it is for and what the app would lose without it.
+- **No tracking:** no analytics, usage statistics, crash reporting or other analysis of behavior, including inside
+  dependencies.
+- **Quiet:** the app speaks only when the user acts. No notifications for any reason, and no ads, logins, onboarding or
+  rating prompts.
+- **On the phone:** all processing and storage is local. Images leave only when the user prints or shares them.
+- **Open source throughout:** F-Droid requires it of every dependency.
+- **No AI-generated content**, in any activity. See `docs/adr/0001-no-generative-ai.md`.
+
 ## Running the tests
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It
