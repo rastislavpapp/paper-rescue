@@ -27,8 +27,8 @@ private const val LONG_SIDE = 2100
  * Lines appear along drawn outlines, and where a darker color meets a lighter one. Large areas stay white, even dark
  * ones, to leave room for coloring. Only very small ones, such as a pupil, may be filled in.
  *
- * It works like a pencil filter: a pixel gets ink if it is clearly darker than the ones around it. [darknessOf] measures
- * how much darker each pixel is, and [inkFor] turns that into lines and leaves out specks.
+ * It works like a pencil filter: a pixel gets ink if it is clearly darker than the ones around it. Texture and specks
+ * are left out. [inkOf] decides how much ink each pixel gets.
  *
  * The page keeps the image's proportions, with its longer side [LONG_SIDE] pixels. Transparent parts count as white.
  * This is slow, so call it in the background.
@@ -40,7 +40,7 @@ fun toColoringPage(image: Bitmap): Bitmap {
     val pixels = IntArray(width * height)
     prepared.getPixels(pixels, 0, width, 0, 0, width, height)
 
-    val ink = inkFor(darknessOf(pixels, width, height))
+    val ink = inkOf(pixels, width, height)
     for (i in pixels.indices) {
         val gray = (255 * (1 - ink[i])).roundToInt()
         pixels[i] = Color.rgb(gray, gray, gray)

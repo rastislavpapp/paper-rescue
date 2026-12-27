@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
@@ -76,6 +77,62 @@ class ColoringPageTest {
         val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 6f, fill(Color.BLACK)) })
 
         assertTrue(page.linesAcrossMiddle() >= 1)
+    }
+
+    @Test
+    fun `a pupil becomes solid black`() {
+        val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 15f, fill(Color.BLACK)) })
+
+        assertEquals(Color.BLACK, page[page.width / 2, page.height / 2])
+        assertEquals(1, page.linesAcrossMiddle())
+    }
+
+    @Test
+    fun `a dark area without light around it, such as a fold in dark clothes, does not become solid`() {
+        val page = toColoringPage(image(Color.rgb(70, 60, 60)) { drawCircle(350f, 350f, 15f, fill(Color.rgb(15, 15, 15))) })
+
+        assertEquals(Color.WHITE, page[page.width / 2, page.height / 2])
+    }
+
+    @Test
+    fun `a dark triangle, such as the gap between an arm and a body, does not become solid`() {
+        val gap = Path().apply {
+            moveTo(330f, 335f)
+            lineTo(370f, 335f)
+            lineTo(350f, 375f)
+            close()
+        }
+        val page = toColoringPage(image(Color.WHITE) { drawPath(gap, fill(Color.rgb(20, 20, 20))) })
+
+        assertEquals(Color.WHITE, page[page.width / 2, page.height / 2])
+    }
+
+    @Test
+    fun `a broad drawn outline becomes one line, not one on each side`() {
+        val page = toColoringPage(
+            image(Color.rgb(135, 185, 245)) {
+                drawCircle(350f, 350f, 200f, fill(Color.rgb(255, 175, 220)))
+                drawCircle(350f, 350f, 200f, outline(Color.rgb(225, 130, 185), 7f))
+            }
+        )
+
+        assertEquals(2, page.linesAcrossMiddle())
+    }
+
+    @Test
+    fun `a broad light outline becomes one line too`() {
+        val page = toColoringPage(
+            image(Color.rgb(135, 185, 245)) { drawCircle(350f, 350f, 200f, outline(Color.WHITE, 6f)) }
+        )
+
+        assertEquals(2, page.linesAcrossMiddle())
+    }
+
+    @Test
+    fun `a long, very faint edge in a calm place, such as a wall in the dark, shows in gray`() {
+        val page = toColoringPage(image(Color.rgb(60, 60, 70)) { drawRect(0f, 0f, 350f, 700f, fill(Color.rgb(72, 72, 82))) })
+
+        assertTrue(page.darkestAcrossMiddle() in 40..200)
     }
 
     @Test

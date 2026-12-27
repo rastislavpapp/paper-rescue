@@ -40,10 +40,40 @@ private const val CALM_NEEDS = 0.1f
 private const val CALM_NEEDS_STRENGTH = 0.5f
 
 /**
- * Decides what is drawn, the second step of [toColoringPage]: how much ink each pixel gets, from 0 for white to 1 for
- * black. Pixels clearly darker than their surroundings get some, but specks and short faint lines are left out.
+ * In a busy one a faint piece needs up to this many times as much, as it is more likely a leaf or a blade of grass.
+ * One this dark needs no more than elsewhere: a small face in a crowd is made of short lines too.
  */
-internal fun inkFor(measured: Darkness): Layer {
+private const val BUSY_NEEDS = 4f
+private const val CLEARLY_STRONG = 10f
+
+/**
+ * Decides what is drawn: how much ink each pixel of an image gets, from 0 for white to 1 for black.
+ *
+ * Pixels clearly darker than their surroundings get some ([darknessOf]), but specks and short faint lines are left out.
+ * Two things are drawn in another way. An outline that somebody drew with a broad pen would get a line on each side,
+ * so it gets one along its middle ([drawnOutlines]). Pupils and noses are filled in ([solidAreas]).
+ */
+internal fun inkOf(pixels: IntArray, width: Int, height: Int): Layer {
+    val outlines = drawnOutlines(pixels, width, height)
+    val measured = darknessOf(pixels, width, height)
+    val solid = solidAreas(pixels, width, height)
+    val inOrBesideSolid = solid.grown(4)
+    val besideOutline = outlines.near(width, height)
+    val elsewhere = Layer(width, height) { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
+    val lines = linesFrom(Darkness(elsewhere, measured.calm))
+        .withoutPiecesWithin(outlines.around(width, height) and inOrBesideSolid.inverted())
+    val middles = outlines.middles(lines)
+    val soft = Layer(width, height) { if (solid[it]) 1f else 0f }.blurred(1.2)
+    return Layer(width, height) { max(max(lines[it], middles[it]), soft[it]) }
+}
+
+private fun Layer.withoutPiecesWithin(area: Mask): Layer {
+    val kept = Mask(width, height) { this[it] > 0 }.keepBlobs { piece -> piece.count { !area[it] } > 0 }
+    return Layer(width, height) { if (kept[it]) this[it] else 0f }
+}
+
+/** Inks what is dark enough. Specks and short faint lines get nothing. */
+private fun linesFrom(measured: Darkness): Layer {
     val darkness = measured.dark
     val darkest = darkness.highestWithin(BESIDE)
     val ink = Layer(darkness.width, darkness.height) {
@@ -67,7 +97,9 @@ private fun isLine(piece: Blob, ink: Layer, darkness: Darkness): Boolean {
         strongest = max(strongest, darkness.dark[it])
         calm += darkness.calm[it]
     }
-    val needs = 1 - (1 - CALM_NEEDS) * calm / piece.size
+    val weakness = ((CLEARLY_STRONG - strongest) / (CLEARLY_STRONG - DARK_ENOUGH)).coerceIn(0f, 1f)
+    val busyNeeds = 1 + (BUSY_NEEDS - 1) * weakness
+    val needs = busyNeeds + (CALM_NEEDS - busyNeeds) * calm / piece.size
     return amount >= LONG * needs ||
-        (amount >= LEAST_INK * needs && strongest >= STRONG * max(needs, CALM_NEEDS_STRENGTH))
+        (amount >= LEAST_INK * needs && strongest >= STRONG * needs.coerceIn(CALM_NEEDS_STRENGTH, 1f))
 }

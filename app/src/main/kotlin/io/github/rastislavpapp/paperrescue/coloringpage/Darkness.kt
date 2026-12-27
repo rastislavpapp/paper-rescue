@@ -11,6 +11,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -44,6 +45,13 @@ private const val CALM_REACH = 22.5
 /** In calm places fine lines count this many times as much. There is little noise that could grow with them. */
 private const val CALM_GAIN = 2f
 
+/** Lines count less where the average darkness this far around is above [CROWDED]. A higher loss clears more. */
+private const val CROWD_REACH = 21.0
+private const val WIDE_CROWD_REACH = 60.0
+private const val WIDE_CROWD_SHARE = 1.5f
+private const val CROWDED = 2f
+private const val CROWD_LOSS = 0.8f
+
 /** How far around a pixel, and then how far along the line, its direction and darkness are evened out. */
 private const val DIRECTION_BLUR = 2.25
 private const val ALONG_LINE = 3.75
@@ -57,6 +65,13 @@ private const val STEADINESS_BLUR = 9.0
 private const val UNSTEADY = 0.7f
 private const val STEADY = 0.95f
 
+/**
+ * In calm places a faint steady line counts up to this many times as much: it is more likely a house than noise.
+ * But not beyond [VISIBLE], so that it stays gray, and lines that show anyway do not get thicker.
+ */
+private const val STEADY_GAIN = 2f
+private const val VISIBLE = 4f
+
 /** How [dark] each pixel is compared with what lies around it, and how [calm] it is there, from 0 for busy to 1. */
 internal class Darkness(val dark: Layer, val calm: Layer)
 
@@ -65,6 +80,7 @@ internal class Darkness(val dark: Layer, val calm: Layer)
  * what lies around it. Red, green and blue are compared separately, and the one where it shows most counts.
  *
  * The result is evened out along lines: that keeps a line, but grain in the image, which has no direction, fades.
+ * Then lines in a crowd are weakened, because they are more likely texture, such as cloth or leaves.
  */
 internal fun darknessOf(pixels: IntArray, width: Int, height: Int): Darkness {
     val fine = FloatArray(pixels.size)
@@ -87,11 +103,22 @@ internal fun darknessOf(pixels: IntArray, width: Int, height: Int): Darkness {
         val need = (2 - 2 * clearest[it] / CLEAR).coerceIn(0f, 1f)
         max(found[it], coarse[it] * need)
     }
-    return Darkness(dark.averagedAlongLines(slopes), calm)
+    val even = dark.averagedAlongLines(slopes, calm).weakerInCrowds()
+    return Darkness(even, calm)
+}
+
+/** Lines close together, such as threads or leaves, weaken each other. One that is alone stays as it is. */
+internal fun Layer.weakerInCrowds(): Layer {
+    val near = blurredWidely(CROWD_REACH)
+    val far = blurredWidely(WIDE_CROWD_REACH)
+    return Layer(width, height) {
+        val around = min(near[it], WIDE_CROWD_SHARE * far[it])
+        this[it] * (CROWDED / max(around, CROWDED)).pow(CROWD_LOSS)
+    }
 }
 
 private fun calmness(fine: Layer): Layer {
-    val unevenShare = Layer(fine.width, fine.height) { if (fine[it] > UNEVEN) 1f else 0f }.blurred(CALM_REACH)
+    val unevenShare = Layer(fine.width, fine.height) { if (fine[it] > UNEVEN) 1f else 0f }.blurredWidely(CALM_REACH)
     return Layer(fine.width, fine.height) {
         ((BUSY_SHARE - unevenShare[it]) / (BUSY_SHARE - CALM_SHARE)).coerceIn(0f, 1f)
     }
@@ -101,13 +128,14 @@ private fun calmness(fine: Layer): Layer {
  * Averages a short way along the line, and where its direction is steady also a long way.
  * The long way only adds: small lines, such as a lip, are too short for it and would fade.
  */
-private fun Layer.averagedAlongLines(slopes: Slopes): Layer {
+private fun Layer.averagedAlongLines(slopes: Slopes, calm: Layer): Layer {
     val short = averagedAlong(slopes.directions(DIRECTION_BLUR), ALONG_LINE)
     val long = averagedAlong(slopes.directions(STEADY_DIRECTION_BLUR), ALONG_STEADY_LINE)
     val steadiness = slopes.steadiness(STEADINESS_BLUR)
     return Layer(width, height) {
         val share = ((steadiness[it] - UNSTEADY) / (STEADY - UNSTEADY)).coerceIn(0f, 1f)
-        short[it] + share * max(0f, long[it] - short[it])
+        val even = short[it] + share * max(0f, long[it] - short[it])
+        max(even, min(even * (1 + (STEADY_GAIN - 1) * share * calm[it]), VISIBLE))
     }
 }
 
