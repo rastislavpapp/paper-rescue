@@ -52,11 +52,11 @@ internal fun drawnOutlines(pixels: IntArray, width: Int, height: Int): DrawnOutl
         .blurred(0.8)
     val borders = bordersIn(channels)
     val dark = darkStrips(channels, borders, brightness)
-    val light = darkStrips(channels.map { it.inverted() }, borders, brightness.inverted())
+    // Light outlines are dark ones in the inverted image.
+    for (layer in channels + brightness) layer.change { 255 - layer[it] }
+    val light = darkStrips(channels, borders, brightness)
     return DrawnOutlines(dark.likelyDrawn() or light.likelyDrawn())
 }
-
-private fun Layer.inverted() = Layer(width, height) { 255 - this[it] }
 
 /**
  * Nothing, unless there is much long outline. Where nobody drew outlines, as in a 3D image, the strips found are
@@ -102,7 +102,8 @@ private fun bordersIn(channels: List<Layer>): Mask {
     val steps = intArrayOf(1, width + 1, width, width - 1)
     forEachInside(width, height) { i ->
         val steepest = channels.maxBy { it.steepness(i) }
-        strength[i] = steepest.steepness(i).toFloat()
+        strength[i] = steepest.steepness(i)
+        if (strength[i] < WEAKEST_SLOPE) return@forEachInside
         val angle = atan2(steepest.slopeY(i), steepest.slopeX(i))
         across[i] = steps[((angle / (PI / 4)).roundToInt() + 4) % 4]
     }
@@ -313,7 +314,7 @@ internal class DrawnOutlines(private val strips: Mask) {
         }
 
         val soft = Layer(middles.width, middles.height) { if (middles[it] || bridges[it]) 1f else 0f }.blurred(1.0)
-        val full = soft.scaled(lines.width, lines.height)
+        val full = Enlarged(soft, lines.width, lines.height)
         return Layer(lines.width, lines.height) { ((full[it] - 0.2f) / 0.12f).coerceIn(0f, 1f) }
     }
 
