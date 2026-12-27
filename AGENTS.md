@@ -15,8 +15,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Running the tests
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It
-  runs on one Android version instead of two, in about half the time.
-- Before committing: `./gradlew testDebugUnitTest`, on both versions.
+  runs on one Android version instead of two, in about half the time. CI runs the full suite on both.
 - Gradle "could not resolve" a plugin or library in a sandbox: run the same command with `scripts/gradle-in-sandbox` in
   place of `./gradlew`.
 
