@@ -10,9 +10,13 @@ package io.github.rastislavpapp.paperrescue.coloringpage
 import java.util.stream.IntStream
 import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private const val WIDE_BLUR_SHRINK = 4.0
 
 /** One number for each pixel, row by row, such as its amount of red. */
 internal class Layer(val width: Int, val height: Int, private val values: FloatArray) {
@@ -21,6 +25,36 @@ internal class Layer(val width: Int, val height: Int, private val values: FloatA
 
     /** Outside the image, the value of the nearest pixel on its edge. */
     fun at(x: Int, y: Int): Float = values[y.coerceIn(0, height - 1) * width + x.coerceIn(0, width - 1)]
+
+    /** How fast the value rises to the right. Needs two pixels on either side. */
+    fun slopeX(i: Int): Float = values[i + 2] - values[i - 2]
+
+    /** How fast the value rises downwards. Needs two pixels above and below. */
+    fun slopeY(i: Int): Float = values[i + 2 * width] - values[i - 2 * width]
+
+    fun steepness(i: Int): Double = hypot(slopeX(i).toDouble(), slopeY(i).toDouble())
+
+    fun scaled(scale: Double): Layer =
+        scaled((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+
+    fun scaled(newWidth: Int, newHeight: Int): Layer {
+        val scaled = FloatArray(newWidth * newHeight)
+        forEachRow(newHeight) { y ->
+            for (x in 0 until newWidth) {
+                scaled[y * newWidth + x] = between((x + 0.5) * width / newWidth - 0.5, (y + 0.5) * height / newHeight - 0.5)
+            }
+        }
+        return Layer(newWidth, newHeight, scaled)
+    }
+
+    private fun between(x: Double, y: Double): Float {
+        val left = floor(x).toInt()
+        val top = floor(y).toInt()
+        val right = (x - left).toFloat()
+        val down = (y - top).toFloat()
+        return (at(left, top) * (1 - right) + at(left + 1, top) * right) * (1 - down) +
+            (at(left, top + 1) * (1 - right) + at(left + 1, top + 1) * right) * down
+    }
 
     /** Gaussian blur. */
     fun blurred(sigma: Double): Layer {
@@ -48,6 +82,10 @@ internal class Layer(val width: Int, val height: Int, private val values: FloatA
         }
         return Layer(width, height, both)
     }
+
+    /** About the same as [blurred], but much faster for a wide blur. Works on a smaller copy. */
+    fun blurredWidely(sigma: Double): Layer =
+        scaled(1 / WIDE_BLUR_SHRINK).blurred(sigma / WIDE_BLUR_SHRINK).scaled(width, height)
 
     /** The highest value in the square that reaches [radius] pixels around each pixel. */
     fun highestWithin(radius: Int): Layer {
