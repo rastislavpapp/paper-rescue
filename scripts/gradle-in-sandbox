@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs ./gradlew through the proxy in HTTPS_PROXY, with the same arguments. Java ignores that variable, so in a sandbox
+# where the proxy is the only way out, Gradle cannot download anything by itself.
+#
+#   scripts/gradle-in-sandbox testDebugUnitTest
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+GRADLE_OPTS=${GRADLE_OPTS:-}
+proxy=${HTTPS_PROXY:-${https_proxy:-}}
+
+if [[ $proxy =~ ^https?://(([^:@/]+):([^@/]+)@)?([^:@/]+):([0-9]+)/?$ ]]; then
+    for scheme in http https; do
+        GRADLE_OPTS+=" -D$scheme.proxyHost=${BASH_REMATCH[4]} -D$scheme.proxyPort=${BASH_REMATCH[5]}"
+        if [[ -n ${BASH_REMATCH[1]} ]]; then
+            GRADLE_OPTS+=" -D$scheme.proxyUser=${BASH_REMATCH[2]} -D$scheme.proxyPassword=${BASH_REMATCH[3]}"
+        fi
+    done
+    export GRADLE_OPTS
+elif [[ -n $proxy ]]; then
+    echo "Cannot read HTTPS_PROXY: expected http://user:password@host:port." >&2
+    exit 1
+fi
+
+exec "$root/gradlew" -p "$root" "$@"
