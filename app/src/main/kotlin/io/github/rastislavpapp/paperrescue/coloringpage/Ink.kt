@@ -1,0 +1,70 @@
+/*
+ * Paper Rescue - turns a colored image into a printed coloring page.
+ * Copyright (C) 2026 Rastislav Papp
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package io.github.rastislavpapp.paperrescue.coloringpage
+
+import kotlin.math.max
+import kotlin.math.min
+
+/** A pixel this much darker than its surroundings, of 255, gets ink. Less brings fainter lines, and more noise. */
+private const val DARK_ENOUGH = 3f
+
+/** It also has to be this share as dark as the darkest pixel beside it. That keeps strong lines thin. */
+private const val SHARE_OF_DARKEST = 0.4f
+private const val BESIDE = 3
+
+/** How far above the limit the ink is fully black, as a share of the limit. Makes smooth edges. */
+private const val FADE = 0.5f
+
+/** A line this dark is fully black. Fainter ones are gray, down to [LIGHTEST] at the limit, so that they stand back. */
+private const val BLACK = 8f
+private const val LIGHTEST = 0.4f
+
+/** A line gets one shade from side to side: that of its darkest pixels this near, evened out as far. */
+private const val SHADE_REACH = 3
+
+/** A piece needs this much ink, in pixels, where dark ones count up to [MOST_WEIGHT] times. Less is a speck. */
+private const val LEAST_INK = 112f
+private const val MOST_WEIGHT = 3f
+
+/** A piece also has to be this dark somewhere, or have this much ink: a faint line stays only if it is long. */
+private const val STRONG = 6f
+private const val LONG = 562f
+
+/** In a calm place a piece needs only this share of all that, as it is more likely an eyebrow than a speck. */
+private const val CALM_NEEDS = 0.1f
+private const val CALM_NEEDS_STRENGTH = 0.5f
+
+/** How much ink each pixel gets, from 0 for white to 1 for black. Specks and short faint lines get none. */
+internal fun inkFor(measured: Darkness): Layer {
+    val darkness = measured.dark
+    val darkest = darkness.highestWithin(BESIDE)
+    val ink = Layer(darkness.width, darkness.height) {
+        val limit = max(DARK_ENOUGH, SHARE_OF_DARKEST * darkest[it])
+        ((darkness[it] / limit - 1) / FADE).coerceIn(0f, 1f)
+    }
+    val lines = Mask(ink.width, ink.height) { ink[it] > 0 }.keepBlobs { isLine(it, ink, measured) }
+    val shades = darkness.highestWithin(SHADE_REACH).blurred(SHADE_REACH.toDouble())
+    return Layer(ink.width, ink.height) { if (lines[it]) ink[it] * shade(shades[it]) else 0f }
+}
+
+private fun shade(darkness: Float): Float =
+    LIGHTEST + (1 - LIGHTEST) * ((darkness - DARK_ENOUGH) / (BLACK - DARK_ENOUGH)).coerceIn(0f, 1f)
+
+private fun isLine(piece: Blob, ink: Layer, darkness: Darkness): Boolean {
+    var amount = 0f
+    var strongest = 0f
+    var calm = 0f
+    piece.forEach {
+        amount += ink[it] * min(MOST_WEIGHT, darkness.dark[it] / DARK_ENOUGH)
+        strongest = max(strongest, darkness.dark[it])
+        calm += darkness.calm[it]
+    }
+    val needs = 1 - (1 - CALM_NEEDS) * calm / piece.size
+    return amount >= LONG * needs ||
+        (amount >= LEAST_INK * needs && strongest >= STRONG * max(needs, CALM_NEEDS_STRENGTH))
+}

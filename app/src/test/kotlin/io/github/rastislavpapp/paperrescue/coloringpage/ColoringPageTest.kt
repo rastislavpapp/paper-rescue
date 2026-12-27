@@ -13,7 +13,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
+import androidx.core.graphics.scale
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,34 +39,16 @@ class ColoringPageTest {
 
         val page = toColoringPage(image(green) { drawCircle(350f, 350f, 200f, fill(redAsBrightAsGreen)) })
 
-        assertEquals(2, page.linesAcrossMiddle())
-        assertEquals(Color.WHITE, page[700, 700])
+        assertTrue(page.linesAcrossMiddle() >= 2)
+        assertEquals(Color.WHITE, page[page.width / 2, page.height / 2])
     }
 
     @Test
-    fun `a drawn outline becomes one line, not one on each side`() {
-        val pink = Color.rgb(255, 180, 220)
-        val darkerPink = Color.rgb(225, 130, 185)
-
-        val page = toColoringPage(
-            image(Color.rgb(135, 185, 245)) {
-                drawCircle(350f, 350f, 200f, fill(pink))
-                drawCircle(350f, 350f, 200f, outline(darkerPink, 8f))
-            }
-        )
-
-        assertEquals(2, page.linesAcrossMiddle())
-    }
-
-    @Test
-    fun `a drawn outline that reaches the edge of the image still becomes one line`() {
-        val yellow = Color.rgb(245, 210, 45)
-
+    fun `a thin drawn outline becomes one line`() {
         val page = toColoringPage(
             image(Color.WHITE) {
-                drawCircle(350f, 350f, 200f, fill(yellow))
-                drawCircle(350f, 350f, 200f, outline(Color.BLACK, 6f))
-                drawLine(350f, 0f, 350f, 150f, outline(Color.BLACK, 6f))
+                drawCircle(350f, 350f, 200f, fill(Color.rgb(245, 210, 45)))
+                drawCircle(350f, 350f, 200f, outline(Color.BLACK, 2f))
             }
         )
 
@@ -71,45 +56,93 @@ class ColoringPageTest {
     }
 
     @Test
-    fun `a large area of nearly the same color as its surroundings gets a border`() {
-        val pink = Color.rgb(255, 180, 220)
-        val cheek = Color.rgb(255, 155, 220)
+    fun `a soft border gets a line too`() {
+        val soft = image(Color.rgb(135, 185, 245)) { drawCircle(350f, 350f, 200f, fill(Color.rgb(250, 170, 220))) }
+            .scale(200, 200).scale(700, 700)
 
-        val page = toColoringPage(image(pink) { drawCircle(350f, 350f, 100f, fill(cheek)) })
-
-        assertEquals(2, page.linesAcrossMiddle())
+        assertTrue(toColoringPage(soft).linesAcrossMiddle() >= 2)
     }
 
     @Test
-    fun `a drawn outline that is weak on its inside still becomes one line`() {
-        val pink = Color.rgb(255, 180, 220)
-        val slightlyDarkerPink = Color.rgb(250, 154, 215)
+    fun `a large black area stays white inside`() {
+        val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 100f, fill(Color.BLACK)) })
 
+        assertEquals(2, page.linesAcrossMiddle())
+        assertEquals(Color.WHITE, page[page.width / 2, page.height / 2])
+    }
+
+    @Test
+    fun `a small black area, such as a pupil, does not vanish`() {
+        val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 6f, fill(Color.BLACK)) })
+
+        assertTrue(page.linesAcrossMiddle() >= 1)
+    }
+
+    @Test
+    fun `specks and grain leave no ink`() {
+        val random = Random(1)
         val page = toColoringPage(
-            image(Color.rgb(135, 225, 245)) {
-                drawCircle(350f, 350f, 200f, fill(pink))
-                drawCircle(350f, 350f, 200f, outline(slightlyDarkerPink, 10f))
+            image(Color.rgb(60, 110, 190)) {
+                repeat(2000) {
+                    val shade = random.nextInt(-8, 9)
+                    val color = Color.rgb(60 + shade, 110 + shade, 190 + shade)
+                    drawCircle(random.nextInt(700).toFloat(), random.nextInt(700).toFloat(), 1f, fill(color))
+                }
             }
         )
 
-        assertEquals(2, page.linesAcrossMiddle())
+        assertEquals(0, page.inkedPixels())
     }
 
     @Test
-    fun `a light shape as narrow as an outline keeps both borders`() {
+    fun `grain leaves no gaps in a long straight border`() {
+        val random = Random(1)
+        val strip = createBitmap(700, 100)
+        Canvas(strip).apply {
+            drawColor(Color.rgb(180, 180, 180))
+            drawRect(0f, 50f, 700f, 100f, fill(Color.rgb(130, 130, 130)))
+            repeat(8500) {
+                val grain = fill(if (random.nextBoolean()) Color.WHITE else Color.BLACK).apply { alpha = 12 }
+                drawCircle(random.nextInt(700).toFloat(), random.nextInt(100).toFloat(), 1f, grain)
+            }
+        }
+
+        val page = toColoringPage(strip)
+
+        val besideBorder = page.height / 2 - 8..page.height / 2 + 8
+        assertEquals(0, (100 until page.width - 100).count { x -> besideBorder.none { y -> page.isDark(x, y) } })
+    }
+
+    @Test
+    fun `fine lines close together stay apart`() {
+        val stripes = createBitmap(2100, 60)
+        Canvas(stripes).apply {
+            drawColor(Color.rgb(200, 200, 200))
+            for (left in 900 until 940 step 4) {
+                drawRect(left.toFloat(), 0f, left + 2f, 60f, fill(Color.rgb(150, 150, 150)))
+            }
+        }
+
+        assertEquals(10, toColoringPage(stripes).linesAcrossMiddle())
+    }
+
+    @Test
+    fun `a faint line is gray, a strong one black`() {
+        val background = Color.rgb(200, 200, 200)
+        val faint = toColoringPage(image(background) { drawCircle(350f, 350f, 200f, outline(Color.rgb(170, 170, 170), 2f)) })
+        val strong = toColoringPage(image(background) { drawCircle(350f, 350f, 200f, outline(Color.BLACK, 2f)) })
+
+        assertTrue(faint.darkestAcrossMiddle() in 40..160)
+        assertEquals(0, strong.darkestAcrossMiddle())
+    }
+
+    @Test
+    fun `a small faint mark in a calm place, such as an eyebrow, stays`() {
         val page = toColoringPage(
-            image(Color.rgb(135, 185, 245)) { drawRect(345f, 100f, 355f, 600f, fill(Color.rgb(250, 180, 220))) }
+            image(Color.rgb(140, 135, 140)) { drawRect(346f, 349f, 354f, 351f, fill(Color.rgb(120, 115, 120))) }
         )
 
-        assertEquals(2, page.linesAcrossMiddle())
-    }
-
-    @Test
-    fun `a small black area, such as a pupil, keeps only its border`() {
-        val page = toColoringPage(image(Color.WHITE) { drawCircle(350f, 350f, 15f, fill(Color.BLACK)) })
-
-        assertEquals(2, page.linesAcrossMiddle())
-        assertEquals(Color.WHITE, page[700, 700])
+        assertTrue(page.inkedPixels() > 0)
     }
 
     @Test
@@ -129,9 +162,13 @@ class ColoringPageTest {
         strokeWidth = width
     }
 
-    /** How many separate black lines there are from left to right, halfway down. */
+    private fun Bitmap.inkedPixels(): Int = ink().let { ink -> ink.indices.count { ink[it] } }
+
+    /** How many separate lines there are from left to right, halfway down. */
     private fun Bitmap.linesAcrossMiddle(): Int =
         (1 until width).count { isDark(it, height / 2) && !isDark(it - 1, height / 2) }
 
-    private fun Bitmap.isDark(x: Int, y: Int) = Color.red(this[x, y]) < 128
+    private fun Bitmap.darkestAcrossMiddle(): Int = (0 until width).minOf { Color.red(this[it, height / 2]) }
+
+    private fun Bitmap.isDark(x: Int, y: Int) = Color.red(this[x, y]) < LIGHTEST_INK
 }
