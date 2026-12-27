@@ -12,20 +12,20 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Lines that moved less than this many pixels count as unchanged. */
-private const val ALLOWED_SHIFT = 3
+private const val ALLOWED_SHIFT = 5
 
-/** Spots with less changed ink than this, in pixels, are not worth a look. A line is 3 px wide. */
-private const val SMALLEST_CHANGE = 30
+/** Spots with less changed ink than this, in pixels, are not worth a look. A line is about 5 px wide. */
+private const val SMALLEST_CHANGE = 70
 
 /** A closed white area smaller than this, in pixels, is too small to color. */
-private const val TINY_AREA = 150
+private const val TINY_AREA = 340
 
 /** A part of the page with less ink than this, in pixels, gives no useful percentage. */
-private const val LEAST_INK = 1000
+private const val LEAST_INK = 2250
 
 /** The side of the square that one spot covers. */
-internal const val SPOT_SIZE = 240
-private const val STEP = 20
+internal const val SPOT_SIZE = 360
+private const val STEP = 30
 
 /** A square part of the page where ink was [added] or [removed], both in pixels. */
 internal class Spot(val left: Int, val top: Int, val added: Int, val removed: Int)
@@ -127,8 +127,11 @@ private fun Mask.blobSizes(): List<Int> {
     return generateSequence { blobs.next()?.size }.toList()
 }
 
+/** Faint lines are gray, 153 at the lightest. They count as ink too. */
+internal const val LIGHTEST_INK = 192
+
 internal fun Bitmap.ink(): Mask {
     val pixels = IntArray(width * height)
     getPixels(pixels, 0, width, 0, 0, width, height)
-    return Mask(width, height) { pixels[it] and 0xff < 128 }
+    return Mask(width, height) { pixels[it] and 0xff < LIGHTEST_INK }
 }
