@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 val keystoreProperties = Properties().apply {
@@ -90,6 +91,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.20.0")
     // PrintHelper, for sending an image to the Android print dialog.
     implementation("androidx.print:print:1.1.0")
+    // Reads and writes the list of collections.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     testImplementation("junit:junit:4.13.2")
     // Runs Android code on the computer, so the tests need no phone or emulator.
