@@ -11,6 +11,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,32 @@ import org.robolectric.Shadows.shadowOf
 private const val CASTLE = "castle.png"
 private const val CASTLE_PAGE = "castle-coloring-page.png"
 private const val OLAF_PAGE = "olaf-coloring-page.png"
+
+/** Exactly as the app wrote it with org.json, before it used kotlinx.serialization. */
+private const val LIST_FROM_ORG_JSON = """{
+  "version": 1,
+  "originals": {
+    "castle-coloring-page.png": "castle.png"
+  },
+  "pastOriginals": [
+    "olaf.png"
+  ],
+  "collections": [
+    {
+      "id": "5f0c1a52-7f0e-4c4e-9b1d-0d2f6a1f8a01",
+      "name": "Ledové \"království\" 1\/2 \\ ❄️",
+      "images": [
+        "castle-coloring-page.png",
+        "castle.png"
+      ]
+    },
+    {
+      "id": "5f0c1a52-7f0e-4c4e-9b1d-0d2f6a1f8a02",
+      "name": "Cars",
+      "images": []
+    }
+  ]
+}"""
 
 @RunWith(RobolectricTestRunner::class)
 class CollectionsTest : AppTest() {
@@ -467,6 +494,69 @@ class CollectionsTest : AppTest() {
     // The list
 
     @Test
+    fun `a list written with org json is read in full`() {
+        useFolderWithListFromOrgJson()
+
+        openCollections()
+
+        assertEquals(
+            mapOf("Ledové \"království\" 1/2 \\ ❄️" to listOf(CASTLE_PAGE, CASTLE), "Cars" to emptyList()),
+            collections()
+        )
+        assertEquals(mapOf(CASTLE to true, CASTLE_PAGE to false, "olaf.png" to true), allImages())
+    }
+
+    @Test
+    fun `changing a list written with org json keeps its format`() {
+        useFolderWithListFromOrgJson()
+        openCollections()
+
+        doAndWait { model.renameCollection(idOf("Cars"), "Trucks") }
+
+        assertEquals(
+            Json.parseToJsonElement(LIST_FROM_ORG_JSON.replace("Cars", "Trucks")),
+            Json.parseToJsonElement(folder.bytes("collections.json").decodeToString())
+        )
+    }
+
+    @Test
+    fun `an image listed twice in a collection is shown once`() {
+        checkFrozenHoldsCastle(
+            """
+            {
+              "version": 1,
+              "originals": {},
+              "collections": [{ "id": "1", "name": "Frozen", "images": ["castle.png", "castle.png"] }]
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `unknown fields in the list do no harm`() {
+        checkFrozenHoldsCastle(
+            """
+            {
+              "version": 1,
+              "note": "mine",
+              "originals": {},
+              "collections": [{ "id": "1", "name": "Frozen", "color": "blue", "images": ["castle.png"] }]
+            }
+            """
+        )
+    }
+
+    @Test
+    fun `a list from a newer version of the app is set aside`() {
+        checkSetAside("""{ "version": 2, "originals": {}, "collections": [] }""")
+    }
+
+    @Test
+    fun `a list without its collections is set aside`() {
+        checkSetAside("""{ "version": 1, "originals": {} }""")
+    }
+
+    @Test
     fun `a damaged list is set aside and the app starts with no collections`() {
         folder.gain("collections.json", "{ \"version\": 1, \"coll".toByteArray())
         folder.gain(CASTLE_PAGE, redImage())
@@ -505,6 +595,33 @@ class CollectionsTest : AppTest() {
 
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
         assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
+    }
+
+    private fun useFolderWithListFromOrgJson() {
+        listOf(CASTLE, CASTLE_PAGE, "olaf.png").forEach { folder.gain(it, redImage()) }
+        folder.gain("collections.json", LIST_FROM_ORG_JSON.toByteArray())
+        useFolder()
+    }
+
+    private fun checkFrozenHoldsCastle(list: String) {
+        folder.gain(CASTLE, redImage())
+        folder.gain("collections.json", list.toByteArray())
+        useFolder()
+
+        openCollections()
+
+        assertEquals(mapOf("Frozen" to listOf(CASTLE)), collections())
+    }
+
+    private fun checkSetAside(list: String) {
+        folder.gain("collections.json", list.toByteArray())
+        useFolder()
+
+        openCollections()
+
+        assertEquals(emptyMap<String, List<String>>(), collections())
+        assertEquals(setOf("collections-damaged.json"), folder.names)
+        assertEquals(list, folder.bytes("collections-damaged.json").decodeToString())
     }
 
     private fun keepIn(newCollection: String, image: String) {
