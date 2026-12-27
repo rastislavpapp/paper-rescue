@@ -8,8 +8,8 @@
 package io.github.rastislavpapp.paperrescue.coloringpage
 
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -72,8 +72,14 @@ private const val STEADY = 0.95f
 private const val STEADY_GAIN = 2f
 private const val VISIBLE = 4f
 
-/** How [dark] each pixel is compared with what lies around it, and how [calm] it is there, from 0 for busy to 1. */
-internal class Darkness(val dark: Layer, val calm: Layer)
+/** How [dark] each pixel is compared with what lies around it, and how [calm] it is there. */
+internal class Darkness(val dark: Layer, val calm: Calmness)
+
+/** How calm it is around each pixel, from 0 for busy to 1. */
+internal class Calmness(private val unevenShare: Enlarged) {
+
+    operator fun get(i: Int): Float = ((BUSY_SHARE - unevenShare[i]) / (BUSY_SHARE - CALM_SHARE)).coerceIn(0f, 1f)
+}
 
 /**
  * Finds where an image could get lines, the first step of [toColoringPage]: measures how much darker each pixel is than
@@ -81,30 +87,43 @@ internal class Darkness(val dark: Layer, val calm: Layer)
  *
  * The result is evened out along lines: that keeps a line, but grain in the image, which has no direction, fades.
  * Then lines in a crowd are weakened, because they are more likely texture, such as cloth or leaves.
+ *
+ * Each layer is several megabytes, and an app gets little memory. So the steps are functions of their own: what one of
+ * them no longer needs is gone before the next begins.
  */
 internal fun darknessOf(pixels: IntArray, width: Int, height: Int): Darkness {
-    val fine = FloatArray(pixels.size)
-    val coarse = FloatArray(pixels.size)
     val slopes = Slopes(width, height)
+    val measured = comparedWithSurroundings(pixels, width, height, slopes)
+    return Darkness(measured.dark.averagedAlongLines(slopes, measured.calm).weakerInCrowds(), measured.calm)
+}
+
+/** Also collects the [slopes] on the way. */
+private fun comparedWithSurroundings(pixels: IntArray, width: Int, height: Int, slopes: Slopes): Darkness {
+    val fine = Layer(width, height, FloatArray(pixels.size))
+    val coarse = Layer(width, height, FloatArray(pixels.size))
     val tones = FloatArray(256) { (255 * (it / 255.0).pow(TONE)).toFloat() }
     for (shift in listOf(16, 8, 0)) {
-        val sharp = Layer(width, height) { tones[pixels[it] shr shift and 0xff] }
-        sharp.blurred(FINEST).addDarkness(FINEST, fine)
-        val color = sharp.blurred(FINE)
+        val color = Layer(width, height) { tones[pixels[it] shr shift and 0xff] }
+        color.blur(FINEST)
+        color.addDarkness(FINEST, fine)
+
+        // Starts over from the sharp color. Reading it again takes less memory than keeping it.
+        color.change { tones[pixels[it] shr shift and 0xff] }
+        color.blur(FINE)
         slopes.add(color)
         color.addDarkness(FINE, fine)
-        color.blurred(sqrt(COARSE * COARSE - FINE * FINE)).addDarkness(COARSE, coarse)
+        color.blur(sqrt(COARSE * COARSE - FINE * FINE))
+        color.addDarkness(COARSE, coarse)
     }
 
-    val calm = calmness(Layer(width, height, fine))
-    val found = Layer(width, height) { fine[it] * (1 + (CALM_GAIN - 1) * calm[it]) }
-    val clearest = found.highestWithin(NEARBY)
-    val dark = Layer(width, height) {
+    val calm = calmness(fine)
+    fine.change { fine[it] * (1 + (CALM_GAIN - 1) * calm[it]) }
+    val clearest = fine.highestWithin(NEARBY)
+    fine.change {
         val need = (2 - 2 * clearest[it] / CLEAR).coerceIn(0f, 1f)
-        max(found[it], coarse[it] * need)
+        max(fine[it], coarse[it] * need)
     }
-    val even = dark.averagedAlongLines(slopes, calm).weakerInCrowds()
-    return Darkness(even, calm)
+    return Darkness(fine, calm)
 }
 
 /** Lines close together, such as threads or leaves, weaken each other. One that is alone stays as it is. */
@@ -113,68 +132,87 @@ internal fun Layer.weakerInCrowds(): Layer {
     val far = blurredWidely(WIDE_CROWD_REACH)
     return Layer(width, height) {
         val around = min(near[it], WIDE_CROWD_SHARE * far[it])
-        this[it] * (CROWDED / max(around, CROWDED)).pow(CROWD_LOSS)
+        if (around <= CROWDED) this[it] else this[it] * (CROWDED / around).pow(CROWD_LOSS)
     }
 }
 
-private fun calmness(fine: Layer): Layer {
-    val unevenShare = Layer(fine.width, fine.height) { if (fine[it] > UNEVEN) 1f else 0f }.blurredWidely(CALM_REACH)
-    return Layer(fine.width, fine.height) {
-        ((BUSY_SHARE - unevenShare[it]) / (BUSY_SHARE - CALM_SHARE)).coerceIn(0f, 1f)
-    }
-}
+private fun calmness(fine: Layer) =
+    Calmness(Layer(fine.width, fine.height) { if (fine[it] > UNEVEN) 1f else 0f }.blurredWidely(CALM_REACH))
 
 /**
  * Averages a short way along the line, and where its direction is steady also a long way.
  * The long way only adds: small lines, such as a lip, are too short for it and would fade.
  */
-private fun Layer.averagedAlongLines(slopes: Slopes, calm: Layer): Layer {
-    val short = averagedAlong(slopes.directions(DIRECTION_BLUR), ALONG_LINE)
-    val long = averagedAlong(slopes.directions(STEADY_DIRECTION_BLUR), ALONG_STEADY_LINE)
+private fun Layer.averagedAlongLines(slopes: Slopes, calm: Calmness): Layer {
+    val directions = slopes.directions(DIRECTION_BLUR)
+    val steadyDirections = slopes.directions(STEADY_DIRECTION_BLUR)
     val steadiness = slopes.steadiness(STEADINESS_BLUR)
+    val shortWay = bellCurve(ALONG_LINE, reach = ceil(2 * ALONG_LINE).toInt())
+    val longWay = bellCurve(ALONG_STEADY_LINE, reach = ceil(2 * ALONG_STEADY_LINE).toInt())
     return Layer(width, height) {
+        val short = averageAlong(directions, it, shortWay)
         val share = ((steadiness[it] - UNSTEADY) / (STEADY - UNSTEADY)).coerceIn(0f, 1f)
-        val even = short[it] + share * max(0f, long[it] - short[it])
-        max(even, min(even * (1 + (STEADY_GAIN - 1) * share * calm[it]), VISIBLE))
+        // The long way takes most of the time, and most pixels do not need it.
+        if (share == 0f) {
+            short
+        } else {
+            val even = short + share * max(0f, averageAlong(steadyDirections, it, longWay) - short)
+            max(even, min(even * (1 + (STEADY_GAIN - 1) * share * calm[it]), VISIBLE))
+        }
     }
 }
 
 /** Raises [darkness] to how much darker this layer, blurred by [blur] already, is than its surroundings. */
-private fun Layer.addDarkness(blur: Double, darkness: FloatArray) {
-    val around = blurred(blur * sqrt(SURROUNDINGS * SURROUNDINGS - 1))
-    for (i in darkness.indices) darkness[i] = max(darkness[i], around[i] - this[i])
+private fun Layer.addDarkness(blur: Double, darkness: Layer) {
+    forEachBlurredRow(blur * sqrt(SURROUNDINGS * SURROUNDINGS - 1)) { y, around ->
+        for (x in 0 until width) {
+            val i = y * width + x
+            darkness[i] = max(darkness[i], around[x] - this[i])
+        }
+    }
 }
 
-/** Collects how the colors change around each pixel, to tell in which direction a line runs there. */
-private class Slopes(private val width: Int, private val height: Int) {
+/**
+ * Collects how the colors change around each pixel, to tell in which direction a line runs there. That is always blurred
+ * before use, so one value for each square of two by two pixels is enough, and takes a quarter of the time and memory.
+ */
+private class Slopes(private val fullWidth: Int, private val fullHeight: Int) {
+    private val width = (fullWidth + 1) / 2
+    private val height = (fullHeight + 1) / 2
     private val xx = FloatArray(width * height)
     private val yy = FloatArray(width * height)
     private val xy = FloatArray(width * height)
 
-    fun add(color: Layer) = forEachRow(height) { y ->
-        for (x in 0 until width) {
-            val i = y * width + x
-            val right = color.at(x + 1, y) - color.at(x - 1, y)
-            val down = color.at(x, y + 1) - color.at(x, y - 1)
-            xx[i] += right * right
-            yy[i] += down * down
-            xy[i] += right * down
+    fun add(color: Layer) = forEachRow(height) { row ->
+        for (y in 2 * row..min(2 * row + 1, fullHeight - 1)) {
+            for (x in 0 until fullWidth) {
+                val i = row * width + x / 2
+                val right = color.at(x + 1, y) - color.at(x - 1, y)
+                val down = color.at(x, y + 1) - color.at(x, y - 1)
+                xx[i] += right * right / 4
+                yy[i] += down * down / 4
+                xy[i] += right * down / 4
+            }
         }
     }
 
     /** From 0, where the colors around a pixel change in all directions alike, to 1, where they change in one only. */
-    fun steadiness(blur: Double): Layer {
-        val xx = Layer(width, height, xx).blurred(blur)
-        val yy = Layer(width, height, yy).blurred(blur)
-        val xy = Layer(width, height, xy).blurred(blur)
-        // The 1 makes areas where nearly nothing changes count as unsteady.
-        return Layer(width, height) { hypot(xx[it] - yy[it], 2 * xy[it]) / (xx[it] + yy[it] + 1) }
+    fun steadiness(blur: Double): Enlarged {
+        val xx = blurred(xx, blur)
+        val yy = blurred(yy, blur)
+        val xy = blurred(xy, blur)
+        val steadiness = Layer(width, height) {
+            val difference = xx[it] - yy[it]
+            // The 1 makes areas where nearly nothing changes count as unsteady.
+            sqrt(difference * difference + 4 * xy[it] * xy[it]) / (xx[it] + yy[it] + 1)
+        }
+        return Enlarged(steadiness, fullWidth, fullHeight)
     }
 
     fun directions(blur: Double): Directions {
-        val xx = Layer(width, height, xx).blurred(blur)
-        val yy = Layer(width, height, yy).blurred(blur)
-        val xy = Layer(width, height, xy).blurred(blur)
+        val xx = blurred(xx, blur)
+        val yy = blurred(yy, blur)
+        val xy = blurred(xy, blur)
         val alongX = FloatArray(width * height)
         val alongY = FloatArray(width * height)
         forEachRow(height) { y ->
@@ -187,4 +225,7 @@ private class Slopes(private val width: Int, private val height: Int) {
         }
         return Directions(Layer(width, height, alongX), Layer(width, height, alongY))
     }
+
+    /** The [blur] is in pixels of the full size. */
+    private fun blurred(values: FloatArray, blur: Double) = Layer(width, height, values).blurred(blur / 2)
 }

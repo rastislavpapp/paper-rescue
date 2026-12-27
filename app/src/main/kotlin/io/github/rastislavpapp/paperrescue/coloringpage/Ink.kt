@@ -55,34 +55,52 @@ private const val CLEARLY_STRONG = 10f
  */
 internal fun inkOf(pixels: IntArray, width: Int, height: Int): Layer {
     val outlines = drawnOutlines(pixels, width, height)
-    val measured = darknessOf(pixels, width, height)
     val solid = solidAreas(pixels, width, height)
-    val inOrBesideSolid = solid.grown(4)
+    val ink = linesBeside(outlines, solid.grown(4), pixels, width, height)
+    val middles = outlines.middles(ink)
+    Layer(width, height) { if (solid[it]) 1f else 0f }.forEachBlurredRow(1.2) { y, soft ->
+        for (x in 0 until width) {
+            val i = y * width + x
+            ink[i] = max(max(ink[i], middles[i]), soft[x])
+        }
+    }
+    return ink
+}
+
+/** The lines that the filter finds, except along the [outlines], unless a solid area is there. */
+private fun linesBeside(outlines: DrawnOutlines, inOrBesideSolid: Mask, pixels: IntArray, width: Int, height: Int): Layer {
+    val measured = darknessOf(pixels, width, height)
     val besideOutline = outlines.near(width, height)
-    val elsewhere = Layer(width, height) { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
-    val lines = linesFrom(Darkness(elsewhere, measured.calm))
-        .withoutPiecesWithin(outlines.around(width, height) and inOrBesideSolid.inverted())
-    val middles = outlines.middles(lines)
-    val soft = Layer(width, height) { if (solid[it]) 1f else 0f }.blurred(1.2)
-    return Layer(width, height) { max(max(lines[it], middles[it]), soft[it]) }
+    measured.dark.change { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
+    return linesFrom(measured).withoutPiecesWithin(outlines.around(width, height) and inOrBesideSolid.inverted())
 }
 
 private fun Layer.withoutPiecesWithin(area: Mask): Layer {
     val kept = Mask(width, height) { this[it] > 0 }.keepBlobs { piece -> piece.count { !area[it] } > 0 }
-    return Layer(width, height) { if (kept[it]) this[it] else 0f }
+    change { if (kept[it]) this[it] else 0f }
+    return this
 }
 
 /** Inks what is dark enough. Specks and short faint lines get nothing. */
 private fun linesFrom(measured: Darkness): Layer {
     val darkness = measured.dark
+    val ink = darkEnough(darkness)
+    val lines = Mask(ink.width, ink.height) { ink[it] > 0 }.keepBlobs { isLine(it, ink, measured) }
+    darkness.highestWithin(SHADE_REACH).forEachBlurredRow(SHADE_REACH.toDouble()) { y, shades ->
+        for (x in 0 until ink.width) {
+            val i = y * ink.width + x
+            ink[i] = if (lines[i]) ink[i] * shade(shades[x]) else 0f
+        }
+    }
+    return ink
+}
+
+private fun darkEnough(darkness: Layer): Layer {
     val darkest = darkness.highestWithin(BESIDE)
-    val ink = Layer(darkness.width, darkness.height) {
+    return Layer(darkness.width, darkness.height) {
         val limit = max(DARK_ENOUGH, SHARE_OF_DARKEST * darkest[it])
         ((darkness[it] / limit - 1) / FADE).coerceIn(0f, 1f)
     }
-    val lines = Mask(ink.width, ink.height) { ink[it] > 0 }.keepBlobs { isLine(it, ink, measured) }
-    val shades = darkness.highestWithin(SHADE_REACH).blurred(SHADE_REACH.toDouble())
-    return Layer(ink.width, ink.height) { if (lines[it]) ink[it] * shade(shades[it]) else 0f }
 }
 
 private fun shade(darkness: Float): Float =

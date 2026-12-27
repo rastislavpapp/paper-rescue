@@ -90,8 +90,12 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
     }
 }
 
-internal inline fun Mask(width: Int, height: Int, markedAt: (Int) -> Boolean) =
-    Mask(width, height, BooleanArray(width * height) { markedAt(it) })
+/** Asks for the marks on several processor cores at once, so [markedAt] must not change anything. */
+internal inline fun Mask(width: Int, height: Int, crossinline markedAt: (Int) -> Boolean): Mask {
+    val marks = BooleanArray(width * height)
+    forEachRow(height) { y -> for (i in y * width until (y + 1) * width) marks[i] = markedAt(i) }
+    return Mask(width, height, marks)
+}
 
 /** A connected group of pixels. Only valid until the next one is asked for. */
 internal class Blob(private val pixels: IntArray, val size: Int) {
@@ -111,7 +115,9 @@ internal class Blob(private val pixels: IntArray, val size: Int) {
 
 internal class BlobFinder(private val mask: Mask) {
     private val seen = BooleanArray(mask.width * mask.height)
-    private val pixels = IntArray(seen.size)
+
+    /** Grows as needed: most groups are small, and room for all pixels would take several megabytes. */
+    private var room = IntArray(1024)
     private var start = 0
 
     fun next(): Blob? {
@@ -119,11 +125,14 @@ internal class BlobFinder(private val mask: Mask) {
         if (start == seen.size) return null
 
         val width = mask.width
+        var pixels = room
         var size = 0
         var done = 0
         seen[start] = true
         pixels[size++] = start
         while (done < size) {
+            // Each pixel adds up to eight more.
+            if (size + 8 > pixels.size) pixels = pixels.copyOf(min(2 * pixels.size, seen.size + 8))
             val i = pixels[done++]
             val x = i % width
             val y = i / width
@@ -136,6 +145,7 @@ internal class BlobFinder(private val mask: Mask) {
                 }
             }
         }
+        room = pixels
         return Blob(pixels, size)
     }
 }
