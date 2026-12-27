@@ -30,6 +30,10 @@ class OriginalCopies(private val context: Context) {
     fun prepare() = OriginalCopy(context, File(folder, UUID.randomUUID().toString()))
 }
 
+/**
+ * The app's own copy of one original, in [file]. There is no file until [copyFrom] makes it. Call [delete] once nothing
+ * needs it anymore.
+ */
 class OriginalCopy(private val context: Context, val file: File) {
 
     /** The file name the image came with, if any. */

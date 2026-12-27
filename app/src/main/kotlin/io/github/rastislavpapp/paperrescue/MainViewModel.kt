@@ -68,7 +68,16 @@ sealed interface ImageToAdd {
 /** What the user is asked to confirm. [collections] are the names of those that lose an image. */
 class Deletion(val images: Set<String>, val collections: List<String>)
 
-/** Holds what is on screen, so that turning the phone does not lose the image. */
+/**
+ * Runs the app behind its screens: knows which [screens] are open, and does what the user asks for on them, such as
+ * making a coloring page, keeping it or changing a collection.
+ *
+ * [MainActivity] shows what the properties here say, and calls the functions when the user does something. Sharing and
+ * changes in the image folder run in the background, one at a time, with [busy] set meanwhile. If one fails, [message]
+ * says so. If there is no image folder yet, the user is asked to pick one, and then the work goes on.
+ *
+ * It stays when Android recreates the activity, so turning the phone does not lose the image.
+ */
 class MainViewModel(
     private val context: Application,
     private val imageFolder: ImageFolder,

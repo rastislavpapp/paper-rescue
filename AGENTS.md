@@ -24,6 +24,12 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 - **Open source throughout:** F-Droid requires it of every dependency.
 - **No AI-generated content**, in any activity. See `docs/adr/0001-no-generative-ai.md`.
 
+## Documenting code
+
+Start the doc of an entry point with what it does for its caller, in words from `GLOSSARY.md`. Then the result, then the
+idea behind it. Explain each idea before relying on it. Write for someone who opens this file first. Helpers and constants
+can stay at one line.
+
 ## Running the tests
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It

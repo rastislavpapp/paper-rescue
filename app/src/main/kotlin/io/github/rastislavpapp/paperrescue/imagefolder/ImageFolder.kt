@@ -59,11 +59,14 @@ class FolderContents(val images: List<KeptImage>, val collections: List<ImageCol
 }
 
 /**
- * The folder with all kept images and the list of collections. There is one instance for the whole app, and it does one
- * thing at a time.
+ * Keeps the user's images and collections, in the one folder on the phone that the user picked. Everything that adds,
+ * changes or deletes them goes through here, and [contents] shows the result.
  *
- * Other apps can change the files at any time, so every operation starts by looking at the folder. All operations throw
- * [FolderUnreachable], without changing anything, when there is no folder or it cannot be read.
+ * The images are ordinary files, and the list of collections is a file beside them. So other apps can change them at any
+ * time, and every operation starts by looking at the folder again. ADR 0002 in `docs/adr` says why it works this way.
+ *
+ * All operations throw [FolderUnreachable], without changing anything, when there is no folder or it cannot be read.
+ * There is one instance for the whole app, and it does one thing at a time.
  */
 class ImageFolder(private val context: Context) {
 

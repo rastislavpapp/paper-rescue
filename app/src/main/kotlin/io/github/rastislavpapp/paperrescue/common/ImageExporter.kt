@@ -25,6 +25,11 @@ import java.util.UUID
 
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
+/**
+ * Shares an image with another app, which the user picks in the system's share sheet.
+ *
+ * The other app gets a copy from the cache, never access to the image folder.
+ */
 object ImageExporter {
 
     fun share(context: Context, image: Bitmap) =

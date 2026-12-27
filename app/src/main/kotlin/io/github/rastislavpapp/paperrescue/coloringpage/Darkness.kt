@@ -61,8 +61,10 @@ private const val STEADY = 0.95f
 internal class Darkness(val dark: Layer, val calm: Layer)
 
 /**
- * How much darker each pixel is than what lies around it, in the color where that shows most.
- * Evened out along lines: that keeps a line, but grain in the image, which has no direction, fades.
+ * Finds where an image could get lines, the first step of [toColoringPage]: measures how much darker each pixel is than
+ * what lies around it. Red, green and blue are compared separately, and the one where it shows most counts.
+ *
+ * The result is evened out along lines: that keeps a line, but grain in the image, which has no direction, fades.
  */
 internal fun darknessOf(pixels: IntArray, width: Int, height: Int): Darkness {
     val fine = FloatArray(pixels.size)

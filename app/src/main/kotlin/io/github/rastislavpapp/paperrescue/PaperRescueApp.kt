@@ -11,7 +11,10 @@ import android.app.Application
 import io.github.rastislavpapp.paperrescue.common.OriginalCopies
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageFolder
 
-/** Holds what all screens share. A shared image can open a second copy of the main screen. */
+/**
+ * Holds the objects that exist once in the whole app. [MainActivity] cannot hold them: sharing an image from another app
+ * can open a second one beside the first, and both have to use the same image folder.
+ */
 class PaperRescueApp : Application() {
     val imageFolder by lazy { ImageFolder(this) }
     val originalCopies by lazy { OriginalCopies(this) }
