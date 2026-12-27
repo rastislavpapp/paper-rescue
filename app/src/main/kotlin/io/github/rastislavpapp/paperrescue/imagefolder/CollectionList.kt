@@ -25,8 +25,11 @@ private val JSON = Json {
 data class ImageCollection(val id: String, val name: String, val images: List<String>)
 
 /**
- * What collections.json holds. [originals] maps a coloring page to its original. [pastOriginals] are originals whose
- * coloring page is gone, and may be missing from the file. The last used collection is first in [collections].
+ * What the app remembers about the images in the image folder: the collections they are in, and which image is the
+ * original of which coloring page. It is stored in the same folder, as collections.json. Images go by their file names.
+ *
+ * The last used collection is first in [collections]. [originals] maps a coloring page to its original. [pastOriginals]
+ * are originals whose coloring page is gone, and may be missing from the file.
  */
 @Serializable
 internal data class CollectionList(

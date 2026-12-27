@@ -48,6 +48,12 @@ import java.io.File
 
 private const val GITHUB_PAGE = "https://github.com/rastislavpapp/paper-rescue"
 
+/**
+ * The app's only activity, opened from the launcher or by sharing an image from another app. It shows the screens that
+ * [MainViewModel] has open.
+ *
+ * It also does what needs an activity: opens the system's photo picker, folder picker and print dialog, and the browser.
+ */
 class MainActivity : ComponentActivity() {
 
     private val model: MainViewModel by viewModels { MainViewModel.Factory }
