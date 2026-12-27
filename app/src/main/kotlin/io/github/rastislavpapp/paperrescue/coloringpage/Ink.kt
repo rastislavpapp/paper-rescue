@@ -39,7 +39,10 @@ private const val LONG = 562f
 private const val CALM_NEEDS = 0.1f
 private const val CALM_NEEDS_STRENGTH = 0.5f
 
-/** How much ink each pixel gets, from 0 for white to 1 for black. Specks and short faint lines get none. */
+/**
+ * Decides what is drawn, the second step of [toColoringPage]: how much ink each pixel gets, from 0 for white to 1 for
+ * black. Pixels clearly darker than their surroundings get some, but specks and short faint lines are left out.
+ */
 internal fun inkFor(measured: Darkness): Layer {
     val darkness = measured.dark
     val darkest = darkness.highestWithin(BESIDE)

@@ -12,6 +12,12 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Documenting code
+
+Start the doc of an entry point with what it does for its caller, in words from `GLOSSARY.md`. Then the result, then the
+idea behind it. Explain each idea before relying on it. Write for someone who opens this file first. Helpers and constants
+can stay at one line.
+
 ## Running the tests
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It

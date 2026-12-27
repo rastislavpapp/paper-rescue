@@ -22,8 +22,16 @@ import kotlin.math.roundToInt
 private const val LONG_SIDE = 2100
 
 /**
- * Puts ink where the image is darker than what lies right beside it: along drawn outlines, and on the darker side of
- * a border between colors. Large areas stay white, even dark ones. Very small ones, such as a pupil, may turn black.
+ * Turns an image into a coloring page: black and gray lines on white, to be printed and colored by hand.
+ *
+ * Lines appear along drawn outlines, and where a darker color meets a lighter one. Large areas stay white, even dark
+ * ones, to leave room for coloring. Only very small ones, such as a pupil, may be filled in.
+ *
+ * It works like a pencil filter: a pixel gets ink if it is clearly darker than the ones around it. [darknessOf] measures
+ * how much darker each pixel is, and [inkFor] turns that into lines and leaves out specks.
+ *
+ * The page keeps the image's proportions, with its longer side [LONG_SIDE] pixels. Transparent parts count as white.
+ * This is slow, so call it in the background.
  */
 fun toColoringPage(image: Bitmap): Bitmap {
     val prepared = onWhiteBackground(resized(image))

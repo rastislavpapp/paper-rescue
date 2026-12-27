@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 object ImageLoader {
 
-    /** Shrinks the image if either side is longer than [maxSide] pixels. */
+    /** Opens an image, ready to show or convert. Shrinks it if either side is longer than [maxSide] pixels. */
     fun load(context: Context, image: Uri, maxSide: Int): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, image)
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
