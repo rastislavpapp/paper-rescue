@@ -34,8 +34,8 @@ can stay at one line.
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It
   runs on one Android version instead of two, in about half the time. CI runs the full suite on both.
-- Gradle "could not resolve" a plugin or library in a sandbox: run the same command with `scripts/gradle-in-sandbox` in
-  place of `./gradlew`.
+- In a sandbox, run the same command with `scripts/gradle-in-sandbox` in place of `./gradlew`, one at a time. Plain
+  `./gradlew` fails there: "could not resolve", or "timeout waiting to lock journal cache".
 
 ## Checking the conversion
 

@@ -2,6 +2,10 @@
 # Runs ./gradlew through the proxy in HTTPS_PROXY, with the same arguments. Java ignores that variable, so in a sandbox
 # where the proxy is the only way out, Gradle cannot download anything by itself.
 #
+# Keeps its own Gradle and Android folders in .gradle/, which git ignores. A Gradle outside the sandbox, such as the
+# IDE's, can hold the lock on ~/.gradle, and a sandboxed one cannot ask it to let go. ~/.android may be read-only.
+# The first run copies the downloads from ~/.gradle. Run one sandboxed Gradle at a time: they share these folders.
+#
 #   scripts/gradle-in-sandbox testDebugUnitTest
 set -euo pipefail
 
@@ -16,10 +20,36 @@ if [[ $proxy =~ ^https?://(([^:@/]+):([^@/]+)@)?([^:@/]+):([0-9]+)/?$ ]]; then
             GRADLE_OPTS+=" -D$scheme.proxyUser=${BASH_REMATCH[2]} -D$scheme.proxyPassword=${BASH_REMATCH[3]}"
         fi
     done
+    # Java refuses to send a password to a proxy for https unless this list is empty.
+    GRADLE_OPTS+=" -Djdk.http.auth.tunneling.disabledSchemes="
     export GRADLE_OPTS
 elif [[ -n $proxy ]]; then
     echo "Cannot read HTTPS_PROXY: expected http://user:password@host:port." >&2
     exit 1
 fi
 
-exec "$root/gradlew" -p "$root" "$@"
+# Compiling needs a JDK; the system Java can be a runtime without a compiler.
+if [[ ! -x ${JAVA_HOME:-}/bin/javac ]] && ! command -v javac > /dev/null; then
+    for jdk in "$HOME"/.jdks/temurin-2[15]*; do
+        if [[ -x $jdk/bin/javac ]]; then export JAVA_HOME=$jdk; fi
+    done
+fi
+
+export ANDROID_USER_HOME=${ANDROID_USER_HOME:-$root/.gradle/sandbox-android}
+mkdir -p "$ANDROID_USER_HOME"
+
+if [[ -z ${GRADLE_USER_HOME:-} ]]; then
+    export GRADLE_USER_HOME=$root/.gradle/sandbox-home
+    if [[ ! -d $GRADLE_USER_HOME ]]; then
+        seed=$(mktemp -d "$root/.gradle/seed.XXXXXX")
+        mkdir "$seed/caches"
+        if [[ -d $HOME/.gradle/wrapper ]]; then cp -a --reflink=auto "$HOME/.gradle/wrapper" "$seed/"; fi
+        if [[ -d $HOME/.gradle/caches/modules-2 ]]; then
+            cp -a --reflink=auto "$HOME/.gradle/caches/modules-2" "$seed/caches/"
+            find "$seed/caches" -name '*.lock' -delete
+        fi
+        mv "$seed" "$GRADLE_USER_HOME"
+    fi
+fi
+
+exec "$root/gradlew" -p "$root" --project-cache-dir "$root/.gradle/sandbox-project" "$@"

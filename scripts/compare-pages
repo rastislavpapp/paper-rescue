@@ -48,7 +48,9 @@ fi
 rm -rf "$report"
 mkdir -p "$report"
 log=$report/gradle.txt
-if ! "$root/gradlew" -p "$root" -q :app:testDebugUnitTest --tests '*.ComparePages' --rerun > "$log" 2>&1; then
+gradle=("$root/gradlew" -p "$root")
+if [[ -n ${SANDBOX_RUNTIME:-} ]]; then gradle=("$root/scripts/gradle-in-sandbox"); fi
+if ! "${gradle[@]}" -q :app:testDebugUnitTest --tests '*.ComparePages' --rerun > "$log" 2>&1; then
     tail -n 30 "$log"
     exit 1
 fi
