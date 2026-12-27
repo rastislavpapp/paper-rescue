@@ -74,6 +74,10 @@ android {
     testOptions {
         // Lets Robolectric read the app's strings and manifest.
         unitTests.isIncludeAndroidResources = true
+        // robolectric.properties lists the Android versions to test on. -PnewestAndroidOnly keeps just the newest.
+        if (providers.gradleProperty("newestAndroidOnly").isPresent) {
+            unitTests.all { it.systemProperty("robolectric.enabledSdks", "37") }
+        }
     }
 
     compileOptions {
