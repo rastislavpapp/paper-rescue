@@ -70,7 +70,8 @@ abstract class AppTest {
     /** For tests that are not about choosing the folder. */
     protected fun useFolder() = pickFolder()
 
-    protected fun redImage(): Bitmap = createBitmap(4, 4).apply { eraseColor(Color.RED) }
+    /** Thin, because converting enlarges it to 2100 pixels wide: a square one would take seconds in every test. */
+    protected fun redImage(): Bitmap = createBitmap(100, 1).apply { eraseColor(Color.RED) }
 
     /** Runs the main thread until [condition] holds, as background work reports back to it. */
     protected fun waitUntil(condition: () -> Boolean) {
