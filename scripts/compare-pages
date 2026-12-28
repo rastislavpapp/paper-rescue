@@ -7,7 +7,7 @@
 #
 # Prints a short report. With boxes in .test-data/figures.txt, it says apart how much ink the figures and the
 # background lost (-) and gained (+). Pictures go to .test-data/changes: sheet-1.png has the biggest changes,
-# index.html the whole pages.
+# index.html the whole pages. The report starts with the commits whose code made the pages before and after.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,10 +16,18 @@ report=$data/changes
 approved=$data/approved
 current=$data/current
 
+# The commit that the code is at, and whether the conversion has changes that are in no commit yet.
+code_version() {
+    git -C "$root" log -1 --format='%h %s'
+    if [[ -n $(git -C "$root" status --porcelain -- coloringpage app/src/main) ]]; then echo "with uncommitted changes"; fi
+}
+
 if [[ ${1:-} == --approve ]]; then
     ls "$current"/*.png > /dev/null
     rm -rf "$approved"
     cp -r "$current" "$approved"
+    rm -f "$approved.txt"
+    if [[ -f $current.txt ]]; then cp "$current.txt" "$approved.txt"; fi
     echo "Approved $(ls "$approved" | wc -l) pages."
     exit
 fi
@@ -33,10 +41,11 @@ if [[ $# == 2 ]]; then
     export PAGES_BEFORE=$(realpath "$1") PAGES_AFTER=$(realpath "$2") PAGES_CONVERT=no
 elif [[ $# == 0 ]]; then
     export PAGES_BEFORE=$approved PAGES_AFTER=$current PAGES_CONVERT=yes
-    rm -rf "$current"
+    rm -rf "$current" "$current.txt"
     mkdir -p "$approved"
+    version=$(code_version)
 else
-    sed -n '2,10s/^# \{0,1\}//p' "$0"
+    sed -n '2,11s/^# \{0,1\}//p' "$0"
     exit 1
 fi
 export PAGES_ORIGINALS=$data/coloring-pages PAGES_REPORT=$report PAGES_FIGURES=$data/figures.txt
@@ -53,5 +62,14 @@ if [[ -n ${SANDBOX_RUNTIME:-} ]]; then gradle=("$root/scripts/gradle-in-sandbox"
 if ! "${gradle[@]}" -q :app:testDebugUnitTest --tests '*.ComparePages' --rerun > "$log" 2>&1; then
     tail -n 30 "$log"
     exit 1
+fi
+if [[ $# == 0 ]]; then
+    echo "$version" > "$current.txt"
+    {
+        echo "before: $(paste -sd, "$approved.txt" 2> /dev/null || echo "unknown code")"
+        echo "after: $(paste -sd, "$current.txt")"
+        cat "$report/report.txt"
+    } > "$report/with-versions.txt"
+    mv "$report/with-versions.txt" "$report/report.txt"
 fi
 cat "$report/report.txt"
