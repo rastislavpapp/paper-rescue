@@ -55,6 +55,41 @@ class ColoringPageConverterTest {
         assertThrows(IllegalArgumentException::class.java) { converter.convert(IntArray(width), width, 20) }
     }
 
+    @Test
+    fun `every round of every step is reported, in order`() {
+        val rounds = mutableListOf<Pair<ConversionStep, Int>>()
+
+        converter.convert(IntArray(width * 20) { WHITE }, width, 20, object : ConversionProgress {
+            override fun onRound(step: ConversionStep, round: Int) {
+                rounds += step to round
+            }
+        })
+
+        assertEquals(ConversionStep.entries.flatMap { step -> (1..step.rounds).map { step to it } }, rounds)
+    }
+
+    @Test
+    fun `previews show the lines in a third of the size, even of a very thin image`() {
+        for (height in listOf(1, 20)) {
+            val previews = mutableListOf<ConversionPreview>()
+            val image = IntArray(width * height) { if (it % width < width / 2) WHITE else 0xff000000.toInt() }
+
+            converter.convert(image, width, height, object : ConversionProgress {
+                override fun onPreview(preview: ConversionPreview) {
+                    previews += preview
+                }
+            })
+
+            assertEquals(4, previews.size)
+            previews.forEach {
+                assertEquals(listOf(700, (height + 2) / 3), listOf(it.width, it.height))
+                assertEquals(it.width * it.height, it.pixels.size)
+                assertEquals(WHITE, it.pixels[0])
+                assertTrue(it.pixels.any { pixel -> pixel != WHITE })
+            }
+        }
+    }
+
     private companion object {
         const val WHITE = -1
     }

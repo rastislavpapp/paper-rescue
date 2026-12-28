@@ -12,6 +12,7 @@ import android.os.Looper
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import io.github.rastislavpapp.paperrescue.common.PageProgress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,7 +76,26 @@ class ImageViewModelTest {
         assertEquals(0, failures)
     }
 
-    private fun create(prepare: () -> Bitmap): ImageViewModel {
+    @Test
+    fun `progress shows while the image is prepared, and is gone after`() {
+        val finish = CountDownLatch(1)
+        val progress = PageProgress()
+        val model = create { report ->
+            report(progress)
+            finish.await(10, TimeUnit.SECONDS)
+            image
+        }
+
+        runMainThreadUntil { model.progress != null }
+        assertSame(progress, model.progress)
+        assertNull(model.image)
+
+        finish.countDown()
+        runMainThreadUntil { model.image != null }
+        assertNull(model.progress)
+    }
+
+    private fun create(prepare: (report: (PageProgress) -> Unit) -> Bitmap): ImageViewModel {
         val factory = ImageViewModel.factory(onFailed = { failures++ }, prepare)
         return ViewModelProvider.create(store, factory)[ImageViewModel::class]
     }

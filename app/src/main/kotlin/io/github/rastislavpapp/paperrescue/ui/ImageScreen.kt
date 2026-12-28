@@ -43,11 +43,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
+import io.github.rastislavpapp.paperrescue.common.PageProgress
 
 /** A button under an image. */
 class ImageAction(@param:StringRes val label: Int, val enabled: Boolean = true, val onClick: () -> Unit)
 
-/** One image and what to do with it. [image] is null while it is being made or opened. */
+/** One image and what to do with it. [image] is null while it is being made or opened, and [progress] tells how far that is, if known. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImageScreen(
@@ -55,7 +56,8 @@ fun ImageScreen(
     image: Bitmap?,
     actions: List<ImageAction>,
     snackbars: SnackbarHostState,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    progress: PageProgress? = null
 ) {
     Scaffold(
         topBar = {
@@ -76,7 +78,9 @@ fun ImageScreen(
                 .padding(insets)
                 .padding(16.dp)
         ) {
-            if (image == null) {
+            if (image == null && progress != null) {
+                PageProgressView(progress, sideBySide = maxWidth > maxHeight)
+            } else if (image == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else if (maxWidth > maxHeight) {
                 // A phone on its side has no room for buttons under the image.

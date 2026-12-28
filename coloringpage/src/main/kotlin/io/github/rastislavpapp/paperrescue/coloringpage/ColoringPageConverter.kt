@@ -27,10 +27,16 @@ public interface ColoringPageConverter {
      * lowest byte of a color is blue, the next one green and the third one red. The highest byte, transparency, is
      * ignored in the image, so draw an image with transparent parts on white first. The page has no transparent parts.
      *
-     * This is slow, so call it in the background. Several threads may use one converter at once.
+     * This is slow, so call it in the background, and use [progress] to show how far it is. Several threads may use one
+     * converter at once.
      *
      * @throws IllegalArgumentException if the longer side is not [longSide], or if the number of [pixels] is not
      * [width] times [height]
      */
-    public fun convert(pixels: IntArray, width: Int, height: Int): IntArray
+    public fun convert(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        progress: ConversionProgress = object : ConversionProgress {}
+    ): IntArray
 }

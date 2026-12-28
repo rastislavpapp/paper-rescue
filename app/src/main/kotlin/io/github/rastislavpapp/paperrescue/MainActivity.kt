@@ -133,7 +133,8 @@ class MainActivity : ComponentActivity() {
 
             // Once kept, it is shown as the kept image, without its view model and image going.
             is Screen.Result -> {
-                val image = imageOf(screen)
+                val preparation = preparationOf(screen)
+                val image = preparation.image
                 val keptAs = model.keptAs(screen)
                 val coloringPage = image?.let { ImageToAdd.NewColoringPage(screen, it) }
                 ImageScreen(
@@ -145,7 +146,8 @@ class MainActivity : ComponentActivity() {
                         else -> emptyList()
                     },
                     snackbars = snackbars,
-                    onBack = ::back
+                    onBack = ::back,
+                    progress = preparation.progress
                 )
                 CollectionChoice(keptAs?.let(ImageToAdd::InFolder) ?: coloringPage)
             }
@@ -185,7 +187,7 @@ class MainActivity : ComponentActivity() {
             }
 
             is Screen.Kept -> {
-                val image = imageOf(screen)
+                val image = preparationOf(screen).image
                 ImageScreen(
                     title = screen.name,
                     image = image,
@@ -218,10 +220,9 @@ class MainActivity : ComponentActivity() {
         ImageAction(R.string.share, !model.busy) { model.share(coloringPage.image) }
     )
 
-    /** The image [screen] shows, from the view model that lives as long as the screen. Null until it is ready. */
+    /** The view model that prepares the image [screen] shows. It lives as long as the screen. */
     @Composable
-    private fun imageOf(screen: Screen): Bitmap? =
-        viewModel<ImageViewModel>(factory = model.imageFactory(screen)).image
+    private fun preparationOf(screen: Screen): ImageViewModel = viewModel(factory = model.imageFactory(screen))
 
     /** No Save, as the image [name] is in the folder already. */
     private fun keptImageActions(name: String, image: Bitmap?): List<ImageAction> {

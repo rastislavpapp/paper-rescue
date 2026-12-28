@@ -35,6 +35,17 @@ class ColoringPageTest {
     }
 
     @Test
+    fun `the first preview is the image itself, and later ones are sketches`() {
+        val reports = mutableListOf<PageProgress>()
+
+        toColoringPage(image(Color.RED) { drawCircle(350f, 350f, 200f, fill(Color.BLUE)) }) { reports += it }
+
+        assertEquals(Color.RED, reports.first().preview!![0, 0])
+        assertEquals(Color.WHITE, reports.last().preview!![0, 0])
+        assertEquals(5, reports.map { it.preview }.distinct().size)
+    }
+
+    @Test
     fun `a color area keeps only its border, even if the brightness is the same`() {
         val green = Color.rgb(0, 130, 0)
         val redAsBrightAsGreen = Color.rgb(255, 0, 0)

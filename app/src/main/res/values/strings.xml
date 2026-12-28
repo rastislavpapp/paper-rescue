@@ -12,6 +12,16 @@
     <string name="activity_4" translatable="false">Activity 4</string>
     <string name="placeholder_description" translatable="false">Lorem ipsum dolor sit amet.</string>
 
+    <string name="step_opening">Opening the image</string>
+    <string name="step_drawn_outlines">Looking for drawn outlines</string>
+    <string name="step_solid_areas">Looking for pupils and noses</string>
+    <string name="step_surroundings">Comparing colors with their surroundings</string>
+    <string name="step_smoothing">Smoothing the lines</string>
+    <string name="step_texture">Weakening texture</string>
+    <string name="step_lines">Drawing the lines</string>
+    <string name="step_round">%1$s (%2$d of %3$d)</string>
+    <string name="step_done">Done</string>
+
     <string name="print">Print</string>
     <string name="save">Save</string>
     <string name="share">Share</string>
