@@ -11,11 +11,19 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Looper
+import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.robolectric.Shadows.shadowOf
+
+internal const val CASTLE = "castle.png"
+internal const val CASTLE_PAGE = "castle-coloring-page.png"
+internal const val OLAF = "olaf.png"
+internal const val OLAF_PAGE = "olaf-coloring-page.png"
 
 /** Drives the app through [MainViewModel], with fakes for the other apps and the image folder. */
 abstract class AppTest {
@@ -24,6 +32,13 @@ abstract class AppTest {
     protected val folder = FakeImageFolder.install()
     private val app = ApplicationProvider.getApplicationContext<PaperRescueApp>()
     protected val model = MainViewModel.of(app)
+
+    /** FileProvider remembers the cache folder of the first test that shares, but each test has its own. */
+    @Before
+    fun forgetSharedFolder() {
+        val folders = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (folders.get(null) as MutableMap<*, *>).clear()
+    }
 
     /** The view models of the open screens, as NavDisplay keeps them. */
     private val screenStores = mutableMapOf<Screen, ViewModelStore>()
@@ -37,12 +52,12 @@ abstract class AppTest {
         }
 
     /** The new coloring page on screen, as the screen hands it over for keeping. */
-    protected fun newColoringPage() = ImageToAdd.NewColoringPage(model.screen as Screen.Result, imageOnScreen!!)
+    protected fun newColoringPage() = ImagesToAdd.NewColoringPage(model.screen as Screen.Result, imageOnScreen!!)
 
     /** The image on screen, as the screen hands it over for adding to a collection. */
-    protected fun imageToAdd(): ImageToAdd = when (val screen = model.screen) {
-        is Screen.Kept -> ImageToAdd.InFolder(screen.name)
-        is Screen.Result -> model.keptAs(screen)?.let(ImageToAdd::InFolder) ?: newColoringPage()
+    protected fun imagesToAdd(): ImagesToAdd = when (val screen = model.screen) {
+        is Screen.Kept -> ImagesToAdd.InFolder(listOf(screen.name))
+        is Screen.Result -> model.keptAs(screen)?.let { ImagesToAdd.InFolder(listOf(it)) } ?: newColoringPage()
         else -> error("No image on $screen")
     }
 
@@ -97,5 +112,54 @@ abstract class AppTest {
     protected fun doAndWait(action: () -> Unit) {
         action()
         waitUntil { !model.busy }
+    }
+
+    protected fun keepIn(newCollection: String, image: String) {
+        convert(images.add(image, redImage()))
+        doAndWait { model.addToNewCollection(newCollection, imagesToAdd()) }
+    }
+
+    protected fun openCollections() {
+        doAndWait { model.openCollections() }
+        assertEquals(Screen.Collections, model.screen)
+    }
+
+    /** What happens when the user comes back from another app. */
+    protected fun refresh() {
+        if (model.screen == Screen.Start || model.screen is Screen.Result) openCollections()
+        val before = model.contents
+        model.refresh()
+        waitUntil { model.contents !== before }
+        letBackgroundWorkFinish()
+    }
+
+    protected fun collections() = model.contents.collections.associate { it.name to it.images }
+    protected fun idOf(collection: String) = model.contents.collections.first { it.name == collection }.id
+
+    protected fun coverOf(collection: String): String? =
+        model.contents.coverOf(model.contents.collection(idOf(collection))!!)?.name
+
+    /**
+     * Fills the folder with small images, and [collections] by name. [originals] maps coloring pages to their
+     * originals, and [covers] the names of collections to the covers set. The user has "Collections" open.
+     */
+    protected fun useFolderWith(
+        vararg collections: Pair<String, List<String>>,
+        others: List<String> = emptyList(),
+        originals: Map<String, String> = emptyMap(),
+        covers: Map<String, String> = emptyMap()
+    ) {
+        (collections.flatMap { it.second } + others + originals.keys + originals.values).distinct().forEach { folder.gain(it, redImage()) }
+        val list = collections.joinToString { (name, images) ->
+            val cover = covers[name]?.let { """, "cover": "$it"""" }.orEmpty()
+            """{ "id": "$name", "name": "$name", "images": [${images.joinToString { "\"$it\"" }}]$cover }"""
+        }
+        val pairs = originals.entries.joinToString { (page, original) -> """"$page": "$original"""" }
+        folder.gain(
+            "collections.json",
+            """{ "version": 1, "originals": { $pairs }, "collections": [$list] }""".toByteArray()
+        )
+        useFolder()
+        openCollections()
     }
 }

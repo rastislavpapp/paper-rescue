@@ -35,8 +35,16 @@
     <string name="all_images_empty">Ve složce s obrázky zatím nic není.</string>
     <string name="original">Originál</string>
     <string name="select">Vybrat</string>
+    <string name="select_all">Vybrat vše</string>
     <string name="selected_count">Vybráno: %1$d</string>
     <string name="remove">Odebrat</string>
+    <string name="remove_from_collection">Odebrat z kolekce</string>
+    <string name="move_to_collection">Přesunout do jiné kolekce</string>
+    <string name="set_as_cover">Nastavit jako obálku kolekce</string>
+    <string name="add_images">Přidat obrázky</string>
+    <string name="add_picked">Přidat (%1$d)</string>
+    <string name="already_in_collection">Už je v kolekci</string>
+    <string name="delete_from_phone">Smazat z telefonu</string>
     <string name="delete">Smazat</string>
     <plurals name="delete_images_question">
         <item quantity="one">Smazat %1$d obrázek?</item>
@@ -45,6 +53,7 @@
         <item quantity="other">Smazat %1$d obrázků?</item>
     </plurals>
     <string name="delete_images_explanation">Soubory se z telefonu smažou natrvalo.</string>
+    <string name="delete_originals_too">Smazat i originály</string>
     <string name="delete_images_collections">Kolekce, které přijdou o obrázek: %1$s.</string>
     <string name="cancel">Zrušit</string>
 
@@ -52,9 +61,14 @@
     <string name="open_failed">Obrázek se nepodařilo otevřít.</string>
     <string name="print_failed">Stránku se nepodařilo vytisknout.</string>
     <string name="save_failed">Obrázek se nepodařilo uložit.</string>
-    <string name="share_failed">Obrázek se nepodařilo sdílet.</string>
+    <string name="share_failed">Sdílení se nepodařilo.</string>
     <string name="added">Přidáno do kolekce</string>
-    <string name="add_failed">Obrázek se nepodařilo přidat.</string>
+    <string name="added_count">Přidáno do kolekce: %1$d</string>
+    <string name="added_some">Přidáno: %1$d. Už tam bylo: %2$d.</string>
+    <string name="moved">Přesunuto do jiné kolekce</string>
+    <string name="removed">Odebráno z kolekce</string>
+    <string name="cover_set">Obálka kolekce nastavena</string>
+    <string name="add_failed">Přidání do kolekce se nepodařilo.</string>
     <string name="change_failed">Změnu se nepodařilo uložit.</string>
     <string name="delete_failed">Některé obrázky se nepodařilo smazat.</string>
     <string name="folder_unreachable">Složku s obrázky se nepodařilo otevřít.</string>
@@ -65,4 +79,5 @@
     <string name="menu">Nabídka</string>
     <string name="more">Další možnosti</string>
     <string name="back">Zpět</string>
+    <string name="close">Zavřít</string>
 </resources>

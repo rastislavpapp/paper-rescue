@@ -29,6 +29,7 @@ import io.github.rastislavpapp.paperrescue.common.PageProgress
 import io.github.rastislavpapp.paperrescue.common.toColoringPage
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
+import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageFolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -53,21 +54,27 @@ sealed interface Screen {
     data object AllImages : Screen
     data class Collection(val id: String) : Screen
 
+    /** "All images", for picking those to add to [collection]. */
+    data class Picking(val collection: String) : Screen
+
     /** An image in the image folder, by file name. */
     data class Kept(val name: String) : Screen
 }
 
-/** An image the user adds to a collection. */
-sealed interface ImageToAdd {
-    /** One in the image folder, by file name. */
-    data class InFolder(val name: String) : ImageToAdd
+/** What the user adds to a collection. */
+sealed interface ImagesToAdd {
+    /**
+     * Images in the image folder, by file name. If [movedFrom] is set, they are moved: taken out of the collection with
+     * that id as well.
+     */
+    data class InFolder(val names: List<String>, val movedFrom: String? = null) : ImagesToAdd
 
     /** The new coloring page of [result], which is kept first. */
-    class NewColoringPage(val result: Screen.Result, val image: Bitmap) : ImageToAdd
+    class NewColoringPage(val result: Screen.Result, val image: Bitmap) : ImagesToAdd
 }
 
-/** What the user is asked to confirm. [collections] are the names of those that lose an image. */
-class Deletion(val images: Set<String>, val collections: List<String>)
+/** Why the user is asked for a collection. */
+enum class Choosing { TO_ADD, TO_MOVE }
 
 /**
  * Runs the app behind its screens: knows which [screens] are open, and does what the user asks for on them, such as
@@ -94,6 +101,12 @@ class MainViewModel(
             val closed = (_screens - value.toSet()).filterIsInstance<Screen.Result>()
             closed.forEach { release(it.copy) }
             keptResults -= closed
+            // The selection and any open question were about the screen that was on top.
+            if (value.last() != _screens.last()) {
+                selection = null
+                choosing = null
+                deletion = null
+            }
             _screens = value
         }
 
@@ -114,9 +127,43 @@ class MainViewModel(
     /** The image folder at the last look. */
     val contents: FolderContents get() = imageFolder.contents ?: NOTHING
 
+    /** The images the user has selected on [screen], by file name. Null while the user is not selecting. */
+    private var selection by mutableStateOf<Set<String>?>(null)
+
+    /** The images that can be selected on [screen], in the order shown. */
+    private val selectable: List<String>
+        get() = when (val screen = screen) {
+            Screen.AllImages -> contents.images.map { it.name }
+            is Screen.Collection ->
+                contents.collection(screen.id)?.let(contents::imagesIn).orEmpty().map { it.name }
+            is Screen.Picking ->
+                contents.images.map { it.name } - contents.collection(screen.collection)?.images.orEmpty().toSet()
+            else -> emptyList()
+        }
+
+    /** The selected images, by file name, in the order they have on screen. */
+    val selected: List<String> get() = selection?.let { selectable.filter(it::contains) }.orEmpty()
+
+    /** The selected images if [screen] is the visible one, or null while the user is not selecting there. */
+    fun selectionOn(screen: Screen): Set<String>? =
+        if (selection == null || screen != this.screen) null else selected.toSet()
+
+    /** The collection on screen, or the one that the image on screen was opened from. */
+    val collectionOnScreen: ImageCollection?
+        get() = when (val screen = screen) {
+            is Screen.Collection -> contents.collection(screen.id)
+            is Screen.Kept -> (screens[screens.size - 2] as? Screen.Collection)
+                ?.let { contents.collection(it.id) }
+                ?.takeIf { screen.name in it.images }
+            else -> null
+        }
+
+    /** The collections to offer when the user adds or moves what is on screen. */
+    val offeredCollections: List<ImageCollection>
+        get() = contents.collections.filter { it.id != collectionOnScreen?.id }
+
     /** A short message to show once, then clear with [messageShown]. */
-    @get:StringRes
-    var message by mutableStateOf<Int?>(null)
+    var message by mutableStateOf<Message?>(null)
         private set
 
     /** True while an image is being prepared for sharing, or something changes in the image folder. */
@@ -130,8 +177,8 @@ class MainViewModel(
     /** False if there was a folder already: a new, empty one in its place would hide that it was moved. */
     val suggestNewFolder: Boolean get() = !imageFolder.wasPicked
 
-    /** True while the user chooses a collection for the image on screen. */
-    var choosingCollection by mutableStateOf(false)
+    /** Set while the user chooses a collection for the image on screen, or for the selected ones. */
+    var choosing by mutableStateOf<Choosing?>(null)
         private set
 
     /** Set while the user is asked whether to delete images. */
@@ -158,7 +205,7 @@ class MainViewModel(
         if (sharedImageHandled) return
         sharedImageHandled = true
         if (image == null) {
-            message = R.string.open_failed
+            message = Message(R.string.open_failed)
         } else {
             openedByShare = true
             open(image)
@@ -172,8 +219,6 @@ class MainViewModel(
 
     /** Closes the screen on top. */
     fun back() {
-        choosingCollection = false
-        deletion = null
         if (screens.size > 1) screens = screens.dropLast(1)
     }
 
@@ -186,45 +231,89 @@ class MainViewModel(
     }
 
     /** Keeps the coloring page and its original, in no collection. */
-    fun save(coloringPage: ImageToAdd.NewColoringPage) = withFolder(R.string.save_failed) {
+    fun save(coloringPage: ImagesToAdd.NewColoringPage) = withFolder(R.string.save_failed) {
         keep(coloringPage)
-        message = R.string.saved
+        message = Message(R.string.saved)
     }
 
-    /** Asks for a collection for the image on screen. The answer goes to [addTo] or [addToNewCollection]. */
-    fun chooseCollection() {
+    /** Starts with nothing selected. */
+    fun startSelecting() {
+        selection = emptySet()
+    }
+
+    /** Selects the image, or no longer if it was. The first one starts selecting. */
+    fun toggle(name: String) {
+        if (name !in selectable) return
+        val before = selection.orEmpty()
+        selection = if (name in before) before - name else before + name
+    }
+
+    fun selectAll() {
+        selection = selectable.toSet()
+    }
+
+    fun endSelection() {
+        selection = null
+    }
+
+    /**
+     * Asks for a collection for the image on screen, or for the selected ones. The answer goes to [addTo] or
+     * [addToNewCollection].
+     */
+    fun chooseCollection() = chooseCollection(Choosing.TO_ADD)
+
+    /** Like [chooseCollection], to move the selected images. */
+    fun chooseCollectionToMoveTo() = chooseCollection(Choosing.TO_MOVE)
+
+    private fun chooseCollection(reason: Choosing) {
         val asking = screen
+        val forSelected = selection != null
         withFolder(R.string.add_failed) {
             imageFolder.refresh()
-            choosingCollection = screen === asking
+            // The user can end the selection or go back while the folder is read.
+            val stillWanted = screen === asking && (!forSelected || selected.isNotEmpty())
+            if (stillWanted) choosing = reason
         }
     }
 
     fun cancelChoosing() {
-        choosingCollection = false
+        choosing = null
     }
 
-    fun addTo(collection: String, image: ImageToAdd) = add(image) { imageFolder.add(it, collection) }
+    fun addTo(collection: String, images: ImagesToAdd) =
+        add(images) { names, movedFrom -> imageFolder.add(names, collection, movedFrom) }
 
-    fun addToNewCollection(name: String, image: ImageToAdd) {
-        if (name.isNotBlank()) add(image) { imageFolder.createCollection(name.trim(), firstImage = it) }
+    fun addToNewCollection(name: String, images: ImagesToAdd) {
+        if (name.isBlank()) return
+        add(images) { names, movedFrom ->
+            imageFolder.createCollection(name.trim(), names, movedFrom)
+            names.size
+        }
     }
 
-    private fun add(image: ImageToAdd, addByName: suspend (name: String) -> Unit) {
-        choosingCollection = false
-        withFolder(R.string.add_failed) {
-            addByName(
-                when (image) {
-                    is ImageToAdd.InFolder -> image.name
-                    is ImageToAdd.NewColoringPage -> keep(image)
-                }
-            )
-            message = R.string.added
+    /** [addByName] returns how many of the images were not in the collection yet. */
+    private fun add(images: ImagesToAdd, addByName: suspend (names: List<String>, movedFrom: String?) -> Int) {
+        choosing = null
+        val movedFrom = (images as? ImagesToAdd.InFolder)?.movedFrom
+        withFolder(if (movedFrom == null) R.string.add_failed else R.string.change_failed) {
+            val names = when (images) {
+                is ImagesToAdd.InFolder -> images.names
+                is ImagesToAdd.NewColoringPage -> listOf(keep(images))
+            }
+            val added = addByName(names, movedFrom)
+            message = when {
+                movedFrom != null -> Message(R.string.moved)
+                added < names.size -> Message(R.string.added_some, added, names.size - added)
+                added == 1 -> Message(R.string.added)
+                else -> Message(R.string.added_count, added)
+            }
+            endSelection()
+            if (screen is Screen.Picking) back()
         }
     }
 
     /** Puts the coloring page in the image folder, once however often it is asked. Returns its name there. */
-    private suspend fun keep(coloringPage: ImageToAdd.NewColoringPage): String {
+    private suspend fun keep(coloringPage: ImagesToAdd.NewColoringPage): String {
         val result = coloringPage.result
         keptAs(result)?.let { return it }
         val name = imageFolder.keep(coloringPage.image, result.copy).name
@@ -243,6 +332,12 @@ class MainViewModel(
 
     fun openCollection(collection: String) {
         screens = screens + Screen.Collection(collection)
+    }
+
+    /** Opens "All images" to pick some for the collection. The picked ones are [selected], for [addTo]. */
+    fun pickImagesFor(collection: String) {
+        screens = screens + Screen.Picking(collection)
+        startSelecting()
     }
 
     /** Opens an image from the image folder. If it is open already, goes back to it: a screen is never open twice. */
@@ -273,7 +368,7 @@ class MainViewModel(
     private fun couldNotOpen(screen: Screen) {
         if (screen is Screen.Result) openedByShare = false
         screens = screens.filter { it != screen }
-        message = R.string.open_failed
+        message = Message(R.string.open_failed)
     }
 
     fun createCollection(name: String) {
@@ -288,15 +383,33 @@ class MainViewModel(
     fun deleteCollection(collection: String) =
         withFolder(R.string.change_failed) { imageFolder.deleteCollection(collection) }
 
-    fun removeFromCollection(collection: String, images: Set<String>) =
-        withFolder(R.string.change_failed) { imageFolder.removeFromCollection(collection, images) }
+    fun removeFromCollection(collection: String, images: Set<String>) = withFolder(R.string.change_failed) {
+        imageFolder.removeFromCollection(collection, images)
+        message = Message(R.string.removed)
+        endSelection()
+        closeOpened(images)
+    }
+
+    /** If one of [images] is open, goes back to the screen it was opened from, past any other opened image. */
+    private fun closeOpened(images: Set<String>) {
+        val open = screen
+        if (open is Screen.Kept && open.name in images) screens = screens.dropLastWhile { it is Screen.Kept }
+    }
+
+    fun setCover(collection: String, image: String) = withFolder(R.string.change_failed) {
+        imageFolder.setCover(collection, image)
+        message = Message(R.string.cover_set)
+        endSelection()
+    }
 
     /** Asks before deleting. The answer goes to [confirmDeletion] or [cancelDeletion]. */
     fun askToDelete(images: Set<String>) {
-        deletion = Deletion(
-            images,
-            contents.collections.filter { it.images.any(images::contains) }.map { it.name }
-        )
+        deletion = Deletion(images, contents)
+    }
+
+    /** Changes the answer to whether the originals of the coloring pages go too. */
+    fun includeOriginals(delete: Boolean) {
+        deletion = deletion?.withOriginals(delete)
     }
 
     fun cancelDeletion() {
@@ -304,21 +417,26 @@ class MainViewModel(
     }
 
     fun confirmDeletion() {
-        val images = deletion?.images ?: return
+        val confirmed = deletion ?: return
         deletion = null
         // Another folder can have other images under the same names, so there the user has to ask again.
-        withFolder(R.string.delete_failed, afterPicking = imageFolder::refresh) { imageFolder.deleteImages(images) }
+        withFolder(R.string.delete_failed, afterPicking = imageFolder::refresh) {
+            imageFolder.deleteImages(confirmed.files)
+            endSelection()
+            closeOpened(confirmed.images)
+        }
     }
 
     fun share(image: Bitmap) = whileBusy {
         attempt(R.string.share_failed) { ImageExporter.share(context, image) }
     }
 
-    /** Shares an image from the image folder, exactly as it is there. */
-    fun shareKept(name: String) {
-        val file = contents.image(name) ?: return
+    /** Shares images from the image folder, exactly as they are there. */
+    fun shareKept(names: List<String>) {
+        val images = names.mapNotNull(contents::image)
+        if (images.isEmpty()) return
         whileBusy {
-            attempt(R.string.share_failed) { ImageExporter.share(context, file.uri, file.name, file.type) }
+            attempt(R.string.share_failed) { ImageExporter.share(context, images) }
         }
     }
 
@@ -329,13 +447,11 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 imageFolder.refresh()
-                closeScreensOfMissing()
+                forgetMissing()
             } catch (e: FolderUnreachable) {
                 Log.w(TAG, "The image folder is gone", e)
-                deletion = null
-                choosingCollection = false
                 screens = screens.filter { !it.showsFolder }
-                message = R.string.folder_unreachable
+                message = Message(R.string.folder_unreachable)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -347,15 +463,30 @@ class MainViewModel(
     private val Screen.showsFolder: Boolean
         get() = when (this) {
             Screen.Start, is Screen.Result -> false
-            Screen.Collections, Screen.AllImages, is Screen.Collection, is Screen.Kept -> true
+            Screen.Collections, Screen.AllImages -> true
+            is Screen.Collection, is Screen.Picking, is Screen.Kept -> true
         }
 
-    private fun closeScreensOfMissing() {
+    /**
+     * Closes the screens of images and collections that are gone, and takes such images out of the selection. If none
+     * of the selected images is left, the user is no longer selecting, except on the screen for picking images.
+     */
+    private fun forgetMissing() {
         screens = screens.filter {
             when (it) {
                 is Screen.Collection -> contents.collection(it.id) != null
+                is Screen.Picking -> contents.collection(it.collection) != null
                 is Screen.Kept -> contents.image(it.name) != null
                 else -> true
+            }
+        }
+        // Otherwise a later image with the same name would come up selected.
+        val before = selection
+        if (!before.isNullOrEmpty()) {
+            selection = selected.toSet()
+            if (selected.isEmpty() && screen !is Screen.Picking) {
+                endSelection()
+                choosing = null
             }
         }
     }
@@ -371,11 +502,11 @@ class MainViewModel(
         folderNeeded = false
         if (folder == null) return
         startFolderWork(task?.failure ?: R.string.folder_unreachable, onUnreachable = {
-            message = R.string.folder_unreachable
+            message = Message(R.string.folder_unreachable)
         }) {
             imageFolder.use(folder)
             // Without a task, Android closed the app while the picker was open, and the image is gone with it.
-            if (task == null) message = R.string.folder_picked_late else task.afterPicking()
+            if (task == null) message = Message(R.string.folder_picked_late) else task.afterPicking()
         }
     }
 
@@ -397,7 +528,6 @@ class MainViewModel(
             try {
                 // Goes on when the user leaves the app right after asking for it.
                 withContext(NonCancellable) { work() }
-                closeScreensOfMissing()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FolderUnreachable) {
@@ -405,14 +535,16 @@ class MainViewModel(
                 onUnreachable()
             } catch (e: Exception) {
                 Log.w(TAG, "Failed", e)
-                message = failure
+                message = Message(failure)
             }
+            // Also after a failure: some of the images may be deleted, and others not.
+            forgetMissing()
         }
         if (started != null) folderWork = started
     }
 
     fun show(@StringRes text: Int) {
-        message = text
+        message = Message(text)
     }
 
     fun messageShown() {
@@ -434,7 +566,7 @@ class MainViewModel(
 
     /** Runs [work] in the background. If it fails, shows [failure] and returns null. */
     private suspend fun <T : Any> attempt(@StringRes failure: Int, work: () -> T): T? =
-        inBackground(work) ?: null.also { message = failure }
+        inBackground(work) ?: null.also { message = Message(failure) }
 
     companion object {
         fun of(app: PaperRescueApp) = MainViewModel(app, app.imageFolder, app.originalCopies)

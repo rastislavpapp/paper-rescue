@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,7 +87,11 @@ fun CollectionsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item { ListCard(stringResource(R.string.all_images), contents.images.size, onAllImages) }
+            item {
+                ListCard(stringResource(R.string.all_images), contents.images.size, onAllImages) {
+                    Cover(image = null, icon = R.drawable.ic_image)
+                }
+             }
             if (contents.collections.isEmpty()) {
                 item {
                     Text(
@@ -99,14 +102,16 @@ fun CollectionsScreen(
                 }
             }
             items(contents.collections, key = { it.id }) {
-                ListCard(it.name, contents.imagesIn(it).size) { onCollection(it.id) }
+                ListCard(it.name, contents.imagesIn(it).size, onClick = { onCollection(it.id) }) {
+                    Cover(contents.coverOf(it))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ListCard(name: String, images: Int, onClick: () -> Unit) {
+private fun ListCard(name: String, images: Int, onClick: () -> Unit, cover: @Composable () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -114,10 +119,11 @@ private fun ListCard(name: String, images: Int, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
-            Modifier.heightIn(min = 64.dp).padding(16.dp),
+            Modifier.padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            cover()
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("$images", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

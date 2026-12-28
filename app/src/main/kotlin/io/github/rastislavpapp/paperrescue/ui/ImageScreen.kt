@@ -8,7 +8,6 @@
 package io.github.rastislavpapp.paperrescue.ui
 
 import android.graphics.Bitmap
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,19 +44,20 @@ import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.common.PageProgress
 
-/** A button under an image. */
-class ImageAction(@param:StringRes val label: Int, val enabled: Boolean = true, val onClick: () -> Unit)
-
-/** One image and what to do with it. [image] is null while it is being made or opened, and [progress] tells how far that is, if known. */
+/**
+ * One image and what to do with it: [actions] are buttons under it, and [menu] is behind ⋮. [image] is null while it is
+ * being made or opened, and [progress] tells how far that is, if known.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImageScreen(
     title: String,
     image: Bitmap?,
-    actions: List<ImageAction>,
+    actions: List<Action>,
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
-    progress: PageProgress? = null
+    progress: PageProgress? = null,
+    menu: List<Action> = emptyList()
 ) {
     Scaffold(
         topBar = {
@@ -67,7 +67,8 @@ fun ImageScreen(
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                     }
-                }
+                },
+                actions = { MoreMenu(menu) }
             )
         },
         snackbarHost = { SnackbarHost(snackbars) }
@@ -110,7 +111,7 @@ private fun WholeImage(image: Bitmap, description: String, modifier: Modifier) {
 
 /** All the same rank, in the order given. */
 @Composable
-private fun Buttons(actions: List<ImageAction>, modifier: Modifier) {
+private fun Buttons(actions: List<Action>, modifier: Modifier) {
     Column(
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)

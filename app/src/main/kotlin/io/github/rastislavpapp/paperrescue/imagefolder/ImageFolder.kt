@@ -56,6 +56,10 @@ class FolderContents(val images: List<KeptImage>, val collections: List<ImageCol
     fun image(name: String): KeptImage? = byName[name]
     fun collection(id: String): ImageCollection? = collections.find { it.id == id }
     fun imagesIn(collection: ImageCollection): List<KeptImage> = collection.images.mapNotNull(::image)
+
+    /** The cover the user set, otherwise the first image. Null for an empty collection. */
+    fun coverOf(collection: ImageCollection): KeptImage? =
+        collection.chosenCover?.let(::image) ?: imagesIn(collection).firstOrNull()
 }
 
 /**
@@ -118,17 +122,33 @@ class ImageFolder(private val context: Context) {
         KeptImage(names.coloringPage, created[1], "image/png", 0, names.original, isOriginal = false)
     }
 
-    /** Adds the image at the end, unless it is there already. Either way the collection becomes the last used one. */
-    suspend fun add(image: String, collection: String) = change { now ->
-        now.checkExists(image)
-        val before = now.list.collections.withId(collection)
-        listOf(before.copy(images = (before.images + image).distinct())) + (now.list.collections - before)
+    /**
+     * Adds the images at the end in the order given, except those that are there already. The collection becomes
+     * the last used one, even if all of them were there. Returns how many were added.
+     *
+     * To move the images, pass the collection they come from as [movedFrom]. Then all of them are taken out of it, in
+     * the same change.
+     */
+    suspend fun add(images: List<String>, collection: String, movedFrom: String? = null): Int {
+        var added = 0
+        change { now ->
+            images.forEach(now::checkExists)
+            val before = now.list.collections.withId(collection)
+            val new = images - before.images.toSet()
+            added = new.size
+            val others = (now.list.collections - before).without(images, movedFrom)
+            listOf(before.withImages(before.images + new)) + others
+        }
+        return added
     }
 
-    suspend fun createCollection(name: String, firstImage: String? = null) = change { now ->
-        firstImage?.let(now::checkExists)
-        listOf(ImageCollection(UUID.randomUUID().toString(), name, listOfNotNull(firstImage))) + now.list.collections
-    }
+    /** Creates a collection of [images], which are moved there if [movedFrom] is set, as in [add]. */
+    suspend fun createCollection(name: String, images: List<String> = emptyList(), movedFrom: String? = null) =
+        change { now ->
+            images.forEach(now::checkExists)
+            val new = ImageCollection(UUID.randomUUID().toString(), name, images)
+            listOf(new) + now.list.collections.without(images, movedFrom)
+        }
 
     suspend fun renameCollection(collection: String, name: String) = change { now ->
         now.list.collections.replace(collection) { it.copy(name = name) }
@@ -141,7 +161,15 @@ class ImageFolder(private val context: Context) {
 
     /** Leaves the images in the folder. */
     suspend fun removeFromCollection(collection: String, images: Set<String>) = change { now ->
-        now.list.collections.replace(collection) { it.copy(images = it.images - images) }
+        now.list.collections.without(images, collection)
+    }
+
+    /** Makes one of the images in the collection its cover. */
+    suspend fun setCover(collection: String, image: String) = change { now ->
+        now.list.collections.replace(collection) {
+            if (image !in it.images) throw NoSuchElementException("$image is not in the collection")
+            it.copy(chosenCover = image)
+        }
     }
 
     /** Deletes the files for good. If some cannot be deleted, the others still are. */
@@ -271,6 +299,10 @@ class ImageFolder(private val context: Context) {
 
 private fun List<ImageCollection>.withId(id: String): ImageCollection =
     find { it.id == id } ?: throw NoSuchElementException("No collection $id")
+
+/** Takes [images] out of the collection with the id [from]. Changes nothing if that is null. */
+private fun List<ImageCollection>.without(images: Collection<String>, from: String?) =
+    if (from == null) this else replace(from) { it.withImages(it.images - images.toSet()) }
 
 private fun List<ImageCollection>.replace(id: String, change: (ImageCollection) -> ImageCollection) =
     withId(id).let { old -> map { if (it === old) change(old) else it } }

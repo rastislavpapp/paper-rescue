@@ -44,6 +44,10 @@ class FakeImageFolder : DocumentsProvider() {
     @Volatile
     var refusesWrites = false
 
+    /** Deleting the files with these names fails. */
+    @Volatile
+    var refusesToDelete = emptySet<String>()
+
     /** Opening or listing anything fails. */
     @Volatile
     var unreachable = false
@@ -138,7 +142,8 @@ class FakeImageFolder : DocumentsProvider() {
 
     override fun deleteDocument(documentId: String) {
         checkWritable()
-        check(fileFor(documentId).delete())
+        val file = fileFor(documentId)
+        check(file.name !in refusesToDelete && file.delete()) { "Cannot delete ${file.name}" }
     }
 
     override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
