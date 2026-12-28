@@ -72,12 +72,14 @@ class ComparePages {
 
         val text = StringBuilder("image: before -> after; only what changed\n")
         val unchanged = mutableListOf<String>()
+        val withoutPageBefore = mutableListOf<File>()
         val compared = images.mapNotNull { file ->
             val name = file.nameWithoutExtension
             val old = File(before, "$name.png")
             val new = File(after, "$name.png")
             if (!old.exists() || !new.exists()) {
                 text.append("$name: no page to compare with\n")
+                if (new.exists()) withoutPageBefore += file
                 return@mapNotNull null
             }
             compare(name, file, old, new, text).also { if (it == null) unchanged += name }
@@ -85,11 +87,15 @@ class ComparePages {
         if (scores.isNotEmpty()) {
             text.append("average: ${describe(average(scores.map { it.first }), average(scores.map { it.second }))}\n")
         }
+        val onlyPale = compared.filter { it.changes.spots.isEmpty() }
+        if (onlyPale.isNotEmpty()) {
+            text.append("same lines, but paler parts changed: ${onlyPale.joinToString { it.name }}\n")
+        }
         if (unchanged.isNotEmpty()) text.append("unchanged: ${unchanged.joinToString()}\n")
 
         text.append(drawSheets(compared, report))
         for (page in compared) save(page.overlay, File(report, "overlay/${page.name}.png"))
-        File(report, "index.html").writeText(html(compared, images, before, after, report))
+        File(report, "index.html").writeText(html(compared, images, withoutPageBefore, before, after, report))
         File(report, "report.txt").writeText(text.toString())
     }
 
@@ -112,9 +118,12 @@ class ComparePages {
         save(page, File(into, "${image.nameWithoutExtension}.png"))
     }
 
+    /** Null if both pages are the same, or cannot be compared. */
     private fun compare(name: String, original: File, old: File, new: File, text: StringBuilder): Compared? {
-        val before = page(old)
-        val after = page(new)
+        val oldPage = BitmapFactory.decodeFile(old.path)
+        val newPage = BitmapFactory.decodeFile(new.path)
+        val before = page(oldPage)
+        val after = page(newPage)
         if (before.width != after.width || before.height != after.height) {
             text.append("$name: the page size changed, cannot compare\n")
             return null
@@ -129,7 +138,11 @@ class ComparePages {
             changes.within(isOnFigure) to changes.within { !isOnFigure(it) }
         }
         if (score != null) scores += score
-        if (changes.spots.isEmpty()) return null
+        val image by lazy { BitmapFactory.decodeFile(original.path).scale(before.width, before.height) }
+        if (changes.spots.isEmpty()) {
+            val isSame = pixelsOf(oldPage).contentEquals(pixelsOf(newPage))
+            return if (isSame) null else Compared(name, image, overlay(after, changes), changes)
+        }
 
         val was = PageNumbers(before)
         val now = PageNumbers(after)
@@ -142,7 +155,6 @@ class ComparePages {
             )
         )
         if (score != null) text.append("  ${describe(score.first, score.second)}\n")
-        val image = BitmapFactory.decodeFile(original.path).scale(before.width, before.height)
         return Compared(name, image, overlay(after, changes), changes)
     }
 
@@ -208,34 +220,51 @@ class ComparePages {
         textSize = 14f
     }
 
-    private fun html(compared: List<Compared>, images: List<File>, before: File, after: File, report: File) = buildString {
+    private fun html(
+        compared: List<Compared>,
+        images: List<File>,
+        withoutPageBefore: List<File>,
+        before: File,
+        after: File,
+        report: File
+    ) = buildString {
         append("<!doctype html><meta charset=utf-8><title>Changed pages</title>")
         append("<style>body{font-family:sans-serif}div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}a{color:inherit;text-decoration:none}b{display:block}img{width:100%}</style>")
         append("<p>Click a picture for full size.</p>")
-        val labels = listOf("Original", "Before", "After", "Changes: red is gone, green is new")
-        for (page in compared) {
-            val original = images.first { it.nameWithoutExtension == page.name }
+        val changed = compared.map { it.name }.toSet()
+        for (original in images.filter { it.nameWithoutExtension in changed || it in withoutPageBefore }) {
+            val name = original.nameWithoutExtension
             // Copied next to the page, because some viewers do not load files from outside its folder.
-            val copies = mapOf(
-                "original/${original.name}" to original,
-                "before/${page.name}.png" to File(before, "${page.name}.png"),
-                "after/${page.name}.png" to File(after, "${page.name}.png")
+            original.copyTo(File(report, "original/${original.name}"), overwrite = true)
+            for ((folder, pages) in listOf("before" to before, "after" to after)) {
+                val page = File(pages, "$name.png")
+                if (page.exists()) page.copyTo(File(report, "$folder/$name.png"), overwrite = true)
+            }
+            val pictures = listOf(
+                "Original" to "original/${original.name}",
+                "Before" to "before/$name.png",
+                "After" to "after/$name.png",
+                "Changes: red is gone, green is new" to "overlay/$name.png"
             )
-            copies.forEach { (path, file) -> file.copyTo(File(report, path), overwrite = true) }
-            val pictures = copies.keys + "overlay/${page.name}.png"
-            append("<h2>${page.name}</h2><div>")
-            for ((label, picture) in labels.zip(pictures)) {
-                append("<a href=\"$picture\"><b>$label</b><img src=\"$picture\"></a>")
+            append("<h2>$name</h2><div>")
+            for ((label, picture) in pictures) {
+                // A new image has no page before and no changes.
+                if (File(report, picture).exists()) {
+                    append("<a href=\"$picture\"><b>$label</b><img src=\"$picture\"></a>")
+                } else {
+                    append("<span><b>$label</b>none</span>")
+                }
             }
             append("</div>")
         }
     }
 
-    private fun page(file: File): ComparedPage {
-        val image = BitmapFactory.decodeFile(file.path)
+    private fun page(image: Bitmap) = ComparedPage(pixelsOf(image), image.width, image.height)
+
+    private fun pixelsOf(image: Bitmap): IntArray {
         val pixels = IntArray(image.width * image.height)
         image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-        return ComparedPage(pixels, image.width, image.height)
+        return pixels
     }
 
     private fun save(picture: Bitmap, file: File) {
