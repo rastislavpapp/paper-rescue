@@ -48,6 +48,10 @@ class FakeImageFolder : DocumentsProvider() {
     @Volatile
     var refusesToDelete = emptySet<String>()
 
+    /** Runs after each file is deleted, before the app hears of it. */
+    @Volatile
+    var afterDeleting: () -> Unit = {}
+
     /** Opening or listing anything fails. */
     @Volatile
     var unreachable = false
@@ -144,6 +148,7 @@ class FakeImageFolder : DocumentsProvider() {
         checkWritable()
         val file = fileFor(documentId)
         check(file.name !in refusesToDelete && file.delete()) { "Cannot delete ${file.name}" }
+        afterDeleting()
     }
 
     override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
