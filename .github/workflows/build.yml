@@ -21,4 +21,5 @@ jobs:
       # which setup-gradle has done on every run since v4.
       - uses: gradle/actions/setup-gradle@v6
 
-      - run: ./gradlew assembleDebug test lintDebug
+      # The release build is here because only it shrinks the code, which a new library can break.
+      - run: ./gradlew assembleDebug assembleRelease test lintDebug
