@@ -151,6 +151,18 @@ fun DeleteImagesDialog(
     }
 }
 
+/** Asks whether to print although [unreadable] images cannot be read. */
+@Composable
+fun PrintTheRestDialog(unreadable: Int, onPrint: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(pluralStringResource(R.plurals.print_unreadable, unreadable, unreadable)) },
+        text = { Text(stringResource(R.string.print_the_rest_question)) },
+        confirmButton = { TextButton(onClick = onPrint) { Text(stringResource(R.string.print)) } },
+        dismissButton = { CancelButton(onCancel) }
+    )
+}
+
 @Composable
 private fun DeleteDialog(
     title: String,

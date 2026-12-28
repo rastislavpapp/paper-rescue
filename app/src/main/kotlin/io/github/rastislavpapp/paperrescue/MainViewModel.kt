@@ -11,6 +11,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import android.util.Size
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,19 +28,23 @@ import io.github.rastislavpapp.paperrescue.common.OriginalCopies
 import io.github.rastislavpapp.paperrescue.common.OriginalCopy
 import io.github.rastislavpapp.paperrescue.common.PageProgress
 import io.github.rastislavpapp.paperrescue.common.toColoringPage
+import io.github.rastislavpapp.paperrescue.common.writePng
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageFolder
+import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
+import io.github.rastislavpapp.paperrescue.printing.DocumentToPrint
+import io.github.rastislavpapp.paperrescue.printing.ImageToPrint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
-
-/** More pixels would not show on paper. */
-private const val A4_LONG_SIDE_AT_300_DPI = 3508
+import java.io.IOException
 
 sealed interface Screen {
     data object Start : Screen
@@ -87,9 +92,10 @@ data class Choosing(val images: List<String>?, val movedFrom: String? = null) {
  * Runs the app behind its screens: knows which [screens] are open, and does what the user asks for on them, such as
  * making a coloring page, keeping it or changing a collection.
  *
- * [MainActivity] shows what the properties here say, and calls the functions when the user does something. Sharing and
- * changes in the image folder run in the background, one at a time, with [busy] set meanwhile. If one fails, [message]
- * says so. If there is no image folder yet, the user is asked to pick one, and then the work goes on.
+ * [MainActivity] shows what the properties here say, and calls the functions when the user does something. Sharing,
+ * checking images before they print, and changes in the image folder run in the background, one at a time, with [busy]
+ * set meanwhile. If one fails, [message] says so. If only some images cannot be printed, [incompleteDocument] asks about
+ * the rest. If there is no image folder yet, the user is asked to pick one, and then the work goes on.
  *
  * It stays when Android recreates the activity, so turning the phone does not lose the image.
  */
@@ -113,6 +119,7 @@ class MainViewModel(
                 selection = null
                 choosing = null
                 deletion = null
+                incompleteDocument = null
             }
             _screens = value
         }
@@ -171,7 +178,7 @@ class MainViewModel(
     var message by mutableStateOf<Message?>(null)
         private set
 
-    /** True while an image is being prepared for sharing, or something changes in the image folder. */
+    /** True while images are being prepared for sharing or printing, or something changes in the image folder. */
     var busy by mutableStateOf(false)
         private set
 
@@ -188,6 +195,14 @@ class MainViewModel(
 
     /** Set while the user is asked whether to delete images. */
     var deletion by mutableStateOf<Deletion?>(null)
+        private set
+
+    /** Set while the user is asked whether to print without the images that cannot be read. */
+    var incompleteDocument by mutableStateOf<IncompleteDocument?>(null)
+        private set
+
+    /** Set when the system's print dialog should open for this document. Call [printDialogOpened], then open it. */
+    var documentToPrint by mutableStateOf<DocumentToPrint?>(null)
         private set
 
     /** True while an image another app shared is on screen, see [backStack]. */
@@ -351,13 +366,13 @@ class MainViewModel(
             report(PageProgress())
             screen.copy.copyFrom(screen.original)
             val copy = Uri.fromFile(screen.copy.file)
-            toColoringPage(ImageLoader.load(context, copy, maxSide = A4_LONG_SIDE_AT_300_DPI), report)
+            toColoringPage(ImageLoader.load(context, copy, maxSide = ImageLoader.A4_LONG_SIDE_AT_300_DPI), report)
         }
         is Screen.Kept -> {
             val file = contents.image(screen.name)?.uri
             ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) {
                 val uri = file ?: throw FileNotFoundException(screen.name)
-                ImageLoader.load(context, uri, maxSide = A4_LONG_SIDE_AT_300_DPI)
+                ImageLoader.load(context, uri, maxSide = ImageLoader.A4_LONG_SIDE_AT_300_DPI)
             }
         }
         else -> null
@@ -436,6 +451,70 @@ class MainViewModel(
         whileBusy {
             attempt(R.string.share_failed) { ImageExporter.share(context, images) }
         }
+    }
+
+    /** Prints a new coloring page. [name] is for the print job. */
+    fun print(coloringPage: ImagesToAdd.NewColoringPage, name: String) {
+        val image = coloringPage.image
+        val toPrint = ImageToPrint(name, Size(image.width, image.height)) {
+            ByteArrayOutputStream().also { writePng(image, it) }.toByteArray()
+        }
+        documentToPrint = DocumentToPrint(name, listOf(toPrint))
+    }
+
+    /** Prints all images of a collection. */
+    fun printCollection(collection: String) {
+        val printed = contents.collection(collection) ?: return
+        printKept(printed.images, printed.name)
+    }
+
+    /**
+     * Prints images from the image folder, in the order of [names], as one document. [documentName] is for the print
+     * job. First checks that all can be read, and if not, asks whether to print the rest. The answer goes to
+     * [printTheRest] or [cancelPrinting].
+     */
+    fun printKept(names: List<String>, documentName: String) {
+        val images = names.mapNotNull(contents::image)
+        if (images.isEmpty()) return
+        val asking = screen
+        whileBusy {
+            val readable = withContext(Dispatchers.IO) { images.mapNotNull(::toPrint) }
+            // The user can go back while the images are checked.
+            if (screen !== asking) return@whileBusy
+            val document = DocumentToPrint(documentName, readable)
+            when {
+                readable.size == images.size -> documentToPrint = document
+                readable.isNotEmpty() ->
+                    incompleteDocument = IncompleteDocument(document, unreadable = images.size - readable.size)
+                images.size == 1 -> message = Message(R.string.open_failed)
+                else -> message = Message(R.string.print_none_readable)
+            }
+        }
+    }
+
+    /** Null if the image cannot be read. */
+    private fun toPrint(image: KeptImage): ImageToPrint? = try {
+        ImageToPrint(image.name, ImageLoader.sizeOf(context, image.uri)) {
+            val input = context.contentResolver.openInputStream(image.uri)
+                ?: throw IOException("Cannot read ${image.name}")
+            input.use { it.readBytes() }
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Cannot read ${image.name}", e)
+        null
+    }
+
+    fun printTheRest() {
+        documentToPrint = incompleteDocument?.readable
+        incompleteDocument = null
+    }
+
+    fun cancelPrinting() {
+        incompleteDocument = null
+    }
+
+    fun printDialogOpened() {
+        documentToPrint = null
     }
 
     /** Call when the user comes back to the app, as other apps can change the image folder. */

@@ -8,8 +8,6 @@
 package io.github.rastislavpapp.paperrescue.common
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import io.github.rastislavpapp.paperrescue.coloringpage.ColoringPageConverter
@@ -33,14 +31,15 @@ private val converter = ColoringPageConverterFactory.create()
  * function scales the image to the right size, draws it on white, and passes on its pixels.
  */
 fun toColoringPage(image: Bitmap, report: (PageProgress) -> Unit = {}): Bitmap {
-    val prepared = onWhiteBackground(resized(image))
+    val prepared = resized(image).onWhiteBackground()
     val width = prepared.width
     val height = prepared.height
     val pixels = IntArray(width * height)
     prepared.getPixels(pixels, 0, width, 0, 0, width, height)
 
     val page = converter.convert(pixels, width, height, Reporter(preview = small(prepared), report))
-    return createBitmap(width, height).apply { setPixels(page, 0, width, 0, 0, width, height) }
+    // Without the alpha channel, which it does not use, the page prints faster: a PDF file can take its PNG as it is.
+    return createBitmap(width, height, hasAlpha = false).apply { setPixels(page, 0, width, 0, 0, width, height) }
 }
 
 /** Joins the latest step and the latest [preview], as each report has both. The first preview is the image itself. */
@@ -75,15 +74,4 @@ private fun resized(image: Bitmap): Bitmap {
         (image.width * scale).roundToInt().coerceAtLeast(1),
         (image.height * scale).roundToInt().coerceAtLeast(1)
     )
-}
-
-private fun onWhiteBackground(image: Bitmap): Bitmap {
-    if (!image.hasAlpha()) return image
-
-    val opaque = createBitmap(image.width, image.height)
-    Canvas(opaque).apply {
-        drawColor(Color.WHITE)
-        drawBitmap(image, 0f, 0f, null)
-    }
-    return opaque
 }

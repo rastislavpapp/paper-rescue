@@ -32,6 +32,11 @@ android {
         localeFilters += listOf("en", "cs")
     }
 
+    packaging {
+        // PDFjet brings 8 MB of fonts, which printing images does not need, and instructions for coding assistants.
+        resources.excludes += listOf("com/pdfjet/fonts/**", "llms-java.txt")
+    }
+
     signingConfigs {
         if (keystoreProperties.isNotEmpty()) {
             create("release") {
@@ -107,7 +112,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     implementation(libs.core.ktx)
-    implementation(libs.print)
+    implementation(libs.pdfjet)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(testFixtures(project(":coloringpage")))

@@ -59,11 +59,18 @@
     <string name="delete_images_explanation">The files are deleted from the phone for good.</string>
     <string name="delete_originals_too">Also delete the originals</string>
     <string name="delete_images_collections">Collections that lose an image: %1$s.</string>
+    <plurals name="print_unreadable">
+        <item quantity="one">%1$d image cannot be read</item>
+        <item quantity="other">%1$d images cannot be read</item>
+    </plurals>
+    <string name="print_the_rest_question">Print the other images?</string>
     <string name="cancel">Cancel</string>
 
     <string name="saved">Saved</string>
     <string name="open_failed">This image could not be opened.</string>
     <string name="print_failed">The page could not be printed.</string>
+    <string name="print_image_failed">“%1$s” could not be read, so nothing was printed.</string>
+    <string name="print_none_readable">None of the images could be read, so there is nothing to print.</string>
     <string name="save_failed">The image could not be saved.</string>
     <string name="share_failed">Sharing did not work.</string>
     <string name="added">Added to the collection</string>
