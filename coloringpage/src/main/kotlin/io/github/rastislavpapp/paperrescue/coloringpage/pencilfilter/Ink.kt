@@ -13,6 +13,7 @@ import io.github.rastislavpapp.paperrescue.coloringpage.raster.Blob
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.thinned
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,6 +36,15 @@ private const val LIGHTEST = 0.4f
  * within this many pixels, and the shades are then blurred by as much.
  */
 private const val SHADE_REACH = 3
+
+/**
+ * Lines other than drawn outlines get at most this many pixels, even if the pen was broader. They are often details,
+ * such as fingers, which would run together.
+ */
+private const val BROADEST_DETAIL = 5f
+
+/** A line with more ink than this is clear, and not gray. */
+private const val CLEAR_LINE = 0.9f
 
 /** A piece needs this much ink, in pixels, where dark ones count up to [MOST_WEIGHT] times. Less is a speck. */
 private const val LEAST_INK = 112f
@@ -69,15 +79,28 @@ internal fun inkOf(image: ColorImage, progress: ConversionProgress): Layer {
     val outlines = drawnOutlines(image, progress)
     progress.onRound(ConversionStep.SOLID_AREAS, 1)
     val solid = solidAreas(image)
-    val ink = linesBeside(outlines, solid.grown(4), image, progress)
-    val middles = outlines.middles(ink)
+    val lines = linesBeside(outlines, solid.grown(4), image, progress)
+    val ink = if (outlines.any) drawnWithOnePen(lines, outlines) else lines
     Layer(width, height) { if (solid[it]) 1f else 0f }.forEachBlurredRow(1.2) { y, soft ->
         for (x in 0 until width) {
             val i = y * width + x
-            ink[i] = max(max(ink[i], middles[i]), soft[x])
+            ink[i] = max(ink[i], soft[x])
         }
     }
     return ink
+}
+
+/**
+ * Draws the [outlines] and all other [lines] with the pen that the outlines were drawn with. If only the outlines had
+ * its width, a line would jump from thick to thin where [drawnOutlines] did not recognize the rest of it. Gray lines
+ * stay as they are, because they are often texture. Changes the [lines] and returns them.
+ */
+private fun drawnWithOnePen(lines: Layer, outlines: DrawnOutlines): Layer {
+    val outlineStrokes = outlines.middles(lines)
+    val clear = Mask(lines.width, lines.height) { lines[it] > CLEAR_LINE }.thinned()
+    Strokes(clear, scale = 1f).drawOn(lines, min(outlines.penWidth, BROADEST_DETAIL))
+    outlineStrokes.drawOn(lines, outlines.penWidth)
+    return lines
 }
 
 /** The lines where [darknessOf] is high enough, except along the [outlines], unless a solid area is there. */

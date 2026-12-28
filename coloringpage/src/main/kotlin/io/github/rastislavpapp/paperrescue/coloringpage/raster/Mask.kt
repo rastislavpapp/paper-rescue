@@ -27,6 +27,9 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
     /** Outside the image, nothing is marked. */
     fun at(x: Int, y: Int): Boolean = x in 0 until width && y in 0 until height && marks[y * width + x]
 
+    /** How many pixels are marked. */
+    fun count(): Int = marks.count { it }
+
     fun copy() = Mask(width, height, marks.copyOf())
     fun inverted() = Mask(width, height) { !marks[it] }
     infix fun or(other: Mask) = Mask(width, height) { marks[it] || other[it] }
@@ -96,7 +99,7 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
             .filter { this[it] }
 
     /** Goes through all pixels that touch this one, marked or not, at a side or only at a corner. */
-    private inline fun forEachNeighbor(i: Int, action: (Int) -> Unit) {
+    inline fun forEachNeighbor(i: Int, action: (Int) -> Unit) {
         val x = i % width
         val y = i / width
         for (yy in max(0, y - 1)..min(height - 1, y + 1)) {

@@ -21,32 +21,54 @@ import kotlin.math.roundToInt
 private const val BORDER_STRENGTH = 30f
 
 private const val WIDEST_OUTLINE = 28
+internal const val NARROWEST_STRIP = 3
 private const val WEAKEST_SLOPE = BORDER_STRENGTH / 4
 private const val DARKER_BY = 0.8 * BORDER_STRENGTH
 private const val SHORTEST_EVEN_STRETCH = 60
 
 /**
- * Marks the drawn outlines that are darker than the areas on both of their sides.
+ * A border goes on behind a gap if its strip is as wide there, give or take [SAME_WIDTH] pixels, if it is at most
+ * [MOST_ASIDE] pixels to the side, and if it runs in the same direction: [SAME_DIRECTION] is the cosine of the largest
+ * turn.
+ */
+private const val SAME_WIDTH = 0.5f
+private const val MOST_ASIDE = 2f
+private const val SAME_DIRECTION = 0.95f
+
+/** The strips, and how wide they usually are. */
+internal class DarkStrips(val marked: Mask, val usualWidth: Float)
+
+/**
+ * Marks the drawn outlines that are darker than the areas on both of their sides. Nothing, if the image does not look
+ * like a drawing.
  *
  * An outline is a narrow strip, and the color changes sharply at both of its edges. The [borders] mark all places where
  * a color changes sharply. So this looks for two borders that face each other with something darker in between.
  */
-internal fun darkStrips(channels: List<Layer>, borders: Mask, brightness: Layer): Mask {
+internal fun darkStrips(channels: List<Layer>, borders: Mask, brightness: Layer): DarkStrips {
     val strips = channels.map { Strips(it, borders, brightness) }
     strips.forEach { it.startWhereEven() }
 
     val widths = strips.flatMap { it.takenWidths() }.sorted()
-    val outlines = Mask(brightness.width, brightness.height)
-    if (widths.isEmpty()) return outlines
+    if (widths.isEmpty()) return DarkStrips(Mask(brightness.width, brightness.height), 0f)
 
     // One drawing mostly uses one pen.
     val usual = widths[widths.size / 2]
-    strips.forEach {
-        it.followLines(usual)
+    val sure = strips.followed(usual, overGaps = false).likelyDrawn()
+    if (sure.count() == 0) return DarkStrips(sure, usual)
+    // Only now, because in an image without drawn outlines this would connect hair or grass to long strips.
+    return DarkStrips(strips.followed(usual, overGaps = true).likelyDrawn(), usual)
+}
+
+/** Marks the strips of all color channels together, after following them as far as they go. */
+private fun List<Strips>.followed(usualWidth: Float, overGaps: Boolean): Mask {
+    val outlines = this[0].emptyMask()
+    forEach {
+        it.followLines(usualWidth, overGaps)
         it.fill(outlines)
     }
     return outlines
-        .withGapsClosed(min(6, (usual * 0.3).roundToInt()))
+        .withGapsClosed(min(6, (usualWidth * 0.3).roundToInt()))
         .withHolesFilled(smallerThan = WIDEST_OUTLINE * WIDEST_OUTLINE / 4)
         .keepLongPieces()
 }
@@ -117,7 +139,7 @@ private class Strips(private val channel: Layer, private val borders: Mask, priv
         while (distance <= WIDEST_OUTLINE) {
             val at = walk.pixelAt(distance)
             if (at < 0) return 0f
-            if (distance >= 3 && walk.meetsOppositeBorder(at)) {
+            if (distance >= NARROWEST_STRIP && walk.meetsOppositeBorder(at)) {
                 return if (walk.crossesDarkStrip(distance)) distance.toFloat() else 0f
             }
             distance += 0.5
@@ -144,12 +166,18 @@ private class Strips(private val channel: Layer, private val borders: Mask, priv
         return same >= 0.6 * near
     }
 
+    fun emptyMask() = Mask(width, height)
+
     fun takenWidths(): List<Float> = taken.indices.filter { taken[it] }.map { widths[it] }
 
-    /** Goes on along the lines from where they are even, as long as the width changes only slowly. */
-    fun followLines(usualWidth: Float) {
+    /**
+     * Goes on along the lines from where they are even, as long as the width changes only slowly. At some
+     * places the width could not be measured. With [overGaps], it also goes on behind those, if [isSameBorder] says so.
+     */
+    fun followLines(usualWidth: Float, overGaps: Boolean) {
         val widest = 2 * usualWidth
         val reach = max(4, (usualWidth * 0.45).roundToInt())
+        val farReach = if (overGaps) max(reach, usualWidth.roundToInt()) else reach
         val toVisit = ArrayDeque<Int>()
         for (i in taken.indices) {
             if (taken[i] && widths[i] > widest) taken[i] = false
@@ -157,13 +185,25 @@ private class Strips(private val channel: Layer, private val borders: Mask, priv
         }
         while (toVisit.isNotEmpty()) {
             val i = toVisit.removeLast()
-            forEachNear(i, reach) {
-                if (!taken[it] && widths[it] > 0 && widths[it] <= widest && isSimilar(widths[it], widths[i], 0.15)) {
+            forEachNear(i, farReach) {
+                if (taken[it] || widths[it] == 0f || widths[it] > widest) return@forEachNear
+                val isNear = abs(it % width - i % width) <= reach && abs(it / width - i / width) <= reach
+                if (if (isNear) isSimilar(widths[it], widths[i], 0.15) else isSameBorder(i, it)) {
                     taken[it] = true
                     toVisit += it
                 }
             }
         }
+    }
+
+    /** Whether a border goes on from [i] to [other]: straight on, in the same direction and with the same width. */
+    private fun isSameBorder(i: Int, other: Int): Boolean {
+        if (abs(widths[other] - widths[i]) > SAME_WIDTH) return false
+        val acrossX = channel.slopeX(i) / channel.steepness(i)
+        val acrossY = channel.slopeY(i) / channel.steepness(i)
+        val aside = (other % width - i % width) * acrossX + (other / width - i / width) * acrossY
+        val alike = (channel.slopeX(other) * acrossX + channel.slopeY(other) * acrossY) / channel.steepness(other)
+        return abs(aside) <= MOST_ASIDE && alike >= SAME_DIRECTION
     }
 
     /** Marks everything between the two borders of each strip taken. */
