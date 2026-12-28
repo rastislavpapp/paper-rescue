@@ -86,7 +86,12 @@ android {
         // Gradle gives a test worker 512 MB. The tests keep about 300 MB alive; 1 GB leaves room for the full-size
         // images of ComparePages. The JVM fills the heap before it collects, so this is about what a run takes.
         // Converting the test pages does four at a time, and gets more.
-        unitTests.all { it.maxHeapSize = if (System.getenv("PAGES_CONVERT") == "yes") "3g" else "1g" }
+        val convertsPages = System.getenv("PAGES_CONVERT") == "yes"
+        unitTests.all { it.maxHeapSize = if (convertsPages) "3g" else "1g" }
+        // Runs several test classes at a time, each in a worker with that much memory. Half the processors are left for
+        // the threads that each worker starts.
+        val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+        unitTests.all { it.maxParallelForks = if (convertsPages) 1 else workers }
     }
 
     lint {
