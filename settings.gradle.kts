@@ -13,4 +13,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "paper-rescue"
-include(":app")
+include(":app", ":coloringpage")

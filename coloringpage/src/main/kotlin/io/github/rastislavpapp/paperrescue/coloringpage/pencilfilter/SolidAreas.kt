@@ -5,30 +5,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
 import kotlin.math.max
-
-/** In pixels, how large a spot can be, as a share of the image. */
-private const val LARGEST_SHARE = 0.0035
-
-/** A smaller spot is black from its lines alone, so it is not worth a closer look. */
-private const val WORTH_A_LOOK = 150
-
-/** Darker and paler limits for a closer look, of 255. The paler one is for the partner of a shiny eye. */
-private const val DARKER_BELOW = 45f
-private const val PALER_BELOW = 75f
-
-/** How much larger than a sure spot its partner may be, when that is more than the image allows elsewhere. */
-private const val LARGER_PARTNER = 1.5
-private const val LARGER_SHINY_PARTNER = 4.0
-
-/** In a closer look, a hole up to this share of the sure spot is a highlight. */
-private const val HOLE_SHARE = 0.2
-
-/** How different partners may be, by [DarkSpot.differenceTo]: next to what is clearly an eye, more. */
-private const val MOST_DIFFERENCE = 3.6
-private const val MOST_DIFFERENCE_TO_EYE = 4.4
 
 /**
  * Finds the few areas that become solid black: pupils, noses, open mouths. Any other dark area, such as a shadow,
@@ -47,12 +28,14 @@ private const val MOST_DIFFERENCE_TO_EYE = 4.4
  * it has run together with a dark lid. Both become solid. A sure spot without a partner does too: it may be a nose, or
  * an eye seen from the side.
  */
-internal fun solidAreas(pixels: IntArray, width: Int, height: Int): Mask {
-    val image = ShadedImage(pixels, width, height)
-    val largest = LARGEST_SHARE * width * height
-    val spots = image.darkSpots(image.whole, DARK_BELOW, HALF_NARROWEST, largest)
+internal fun solidAreas(colors: ColorImage): Mask {
+    val image = ShadedImage(colors)
+    val width = image.width
+    val height = image.height
+    val largest = SpotLimits.LARGEST_SHARE * width * height
+    val spots = image.darkSpots(image.whole, SpotLimits.DARK_BELOW, SpotLimits.HALF_NARROWEST, largest)
     val sure = spots.filter { spot -> spot.isSure || spots.any(spot::isTwinOf) }
-    val others = (spots + sure.filter { it.size >= WORTH_A_LOOK }.flatMap { image.closerLook(it, largest) })
+    val others = (spots + sure.filter { it.size >= SpotLimits.WORTH_A_LOOK }.flatMap { image.closerLook(it, largest) })
         .filter { spot -> sure.none(spot::isSameAs) }
 
     val solid = Mask(width, height)
@@ -61,12 +44,12 @@ internal fun solidAreas(pixels: IntArray, width: Int, height: Int): Mask {
         spot.forEachPixel {
             solid[it] = true
             // A closer look can find a spot that is paler than the limit below.
-            shades[it] = image.brightness[it] < PALER_BELOW
+            shades[it] = image.brightness[it] < SpotLimits.PALER_BELOW
         }
     }
     // Gives back the narrow ends, such as the corner of a mouth.
-    val dark = Mask(width, height) { image.brightness[it] < DARK_BELOW }
-    return (solid.grown(2 * HALF_NARROWEST) and dark) or shades
+    val dark = Mask(width, height) { image.brightness[it] < SpotLimits.DARK_BELOW }
+    return (solid.grown(2 * SpotLimits.HALF_NARROWEST) and dark) or shades
 }
 
 /**
@@ -85,7 +68,7 @@ private fun partnersOf(sure: List<DarkSpot>, others: List<DarkSpot>): List<DarkS
     for ([pair, difference] in pairs.sortedBy { it.second }) {
         val [one, other] = all[pair.first] to all[pair.second]
         val isBesideEye = pair.first < sure.size && one.isClearlyEye || pair.second < sure.size && other.isClearlyEye
-        if (difference >= (if (isBesideEye) MOST_DIFFERENCE_TO_EYE else MOST_DIFFERENCE)) continue
+        if (difference >= (if (isBesideEye) SpotLimits.MOST_DIFFERENCE_TO_EYE else SpotLimits.MOST_DIFFERENCE)) continue
         if (paired.any { it.isSameAs(one) || it.isSameAs(other) }) continue
         paired += one
         paired += other
@@ -96,18 +79,23 @@ private fun partnersOf(sure: List<DarkSpot>, others: List<DarkSpot>): List<DarkS
 }
 
 /**
- * Finds spots around a sure one that a look at the whole image can miss. A darker limit separates a pupil from a dark
- * iris, a paler one finds the pupil of a paler eye, and removing broader parts cuts it off from a lid or a nose. The
- * same spot can be in the result several times, a little different each time.
+ * Finds spots around a sure one that a look at the whole image can miss, by trying three things:
+ * - a darker limit for what counts as dark, which separates a pupil from a dark iris,
+ * - a paler limit, which finds the pupil of a paler eye,
+ * - cutting broader connections, which separates a pupil from a lid or a nose that it touches.
+ *
+ * The same spot can be in the result several times, a little different each time.
  */
 private fun ShadedImage.closerLook(sure: DarkSpot, largest: Double): List<DarkSpot> {
-    val largestHere = max(largest, LARGER_PARTNER * sure.size)
-    val largestShiny = if (sure.isShiny) max(largest, LARGER_SHINY_PARTNER * sure.size) else largestHere
-    val limits = if (sure.isShiny) listOf(PALER_BELOW, DARK_BELOW, DARKER_BELOW) else listOf(DARK_BELOW, DARKER_BELOW)
-    val halves = listOf(HALF_NARROWEST, (sure.radius / 3).toInt(), (sure.radius / 2).toInt())
-        .filter { it >= HALF_NARROWEST }.distinct()
+    val largestHere = max(largest, SpotLimits.LARGER_PARTNER * sure.size)
+    val largestShiny = if (sure.isShiny) max(largest, SpotLimits.LARGER_SHINY_PARTNER * sure.size) else largestHere
+    val limits =
+        listOfNotNull(SpotLimits.PALER_BELOW.takeIf { sure.isShiny }, SpotLimits.DARK_BELOW, SpotLimits.DARKER_BELOW)
+    val halves = listOf(SpotLimits.HALF_NARROWEST, (sure.radius / 3).toInt(), (sure.radius / 2).toInt())
+        .filter { it >= SpotLimits.HALF_NARROWEST }.distinct()
     val box = boxAround(sure)
+    val holes = (SpotLimits.HOLE_SHARE * sure.size).toInt()
     return limits.flatMap { limit ->
-        halves.flatMap { half -> darkSpots(box, limit, half, largestShiny, (HOLE_SHARE * sure.size).toInt()) }
+        halves.flatMap { half -> darkSpots(box, limit, half, largestShiny, holes) }
     }.filter { it.size <= largestHere || it.isShiny }
 }

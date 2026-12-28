@@ -5,18 +5,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.forEachRow
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-
-/** Outlines are looked for at this share of the size, where the numbers below were tuned. */
-private const val SCALE = 2 / 3.0
 
 /** How sharply a color changes where a border is clear, from two pixels before to two behind. */
 private const val BORDER_STRENGTH = 30f
@@ -26,53 +25,13 @@ private const val WEAKEST_SLOPE = BORDER_STRENGTH / 4
 private const val DARKER_BY = 0.8 * BORDER_STRENGTH
 private const val SHORTEST_EVEN_STRETCH = 60
 
-/** An outline this long is surely drawn. This much of those, as a share of width and height, makes a drawing. */
-private const val SURELY_DRAWN = 140
-private const val MANY_OUTLINES = 0.6
-
-/** Shorter pieces are left to the filter: a star would lose its points where the pieces of its outline end. */
-private const val SHORTEST_DRAWN = 60
-
 /**
- * Finds outlines that somebody drew, so that each can become one line instead of a border on either side.
+ * Marks the drawn outlines that are darker than the areas on both of their sides.
  *
- * An outline is a strip between two borders that face each other, and it is
- * - clearly darker than both sides in one color channel, and not brighter than both sides overall
- *   (that would be a light shape, such as an arm),
- * - about as wide as the strip next to it, because a pen has an even width and a shadow does not,
- * - not much wider than the usual outline in the same image,
- * - long, so that dots stay dots.
+ * An outline is a narrow strip, and the color changes sharply at both of its edges. The [borders] mark all places where
+ * a color changes sharply. So this looks for two borders that face each other with something darker in between.
  */
-internal fun drawnOutlines(pixels: IntArray, width: Int, height: Int): DrawnOutlines {
-    val channels = listOf(16, 8, 0).map { shift ->
-        Layer(width, height) { (pixels[it] shr shift and 0xff).toFloat() }.blurred(0.7).scaled(SCALE).blurred(1.0)
-    }
-    val (red, green, blue) = channels
-    val brightness = Layer(red.width, red.height) { 0.299f * red[it] + 0.587f * green[it] + 0.114f * blue[it] }
-        .blurred(0.8)
-    val borders = bordersIn(channels)
-    val dark = darkStrips(channels, borders, brightness)
-    // Light outlines are dark ones in the inverted image.
-    for (layer in channels + brightness) layer.change { 255 - layer[it] }
-    val light = darkStrips(channels, borders, brightness)
-    return DrawnOutlines(dark.likelyDrawn() or light.likelyDrawn())
-}
-
-/**
- * Nothing, unless there is much long outline. Where nobody drew outlines, as in a 3D image, the strips found are
- * short, and often the rim of an eye or a fold.
- */
-private fun Mask.likelyDrawn(): Mask {
-    val middles = thinned()
-    val lengths = mutableListOf<Int>()
-    forEachBlob { strip -> lengths.add(strip.count { middles[it] }) }
-    val long = lengths.filter { it >= SURELY_DRAWN }.sum()
-    if (long < MANY_OUTLINES * (width + height)) return Mask(width, height)
-    var next = 0
-    return keepBlobs { lengths[next++] >= SHORTEST_DRAWN }
-}
-
-private fun darkStrips(channels: List<Layer>, borders: Mask, brightness: Layer): Mask {
+internal fun darkStrips(channels: List<Layer>, borders: Mask, brightness: Layer): Mask {
     val strips = channels.map { Strips(it, borders, brightness) }
     strips.forEach { it.startWhereEven() }
 
@@ -92,8 +51,11 @@ private fun darkStrips(channels: List<Layer>, borders: Mask, brightness: Layer):
         .keepLongPieces()
 }
 
-/** Thin lines where the color changes more than on either side, in the color that changes the most. */
-private fun bordersIn(channels: List<Layer>): Mask {
+/**
+ * Marks the borders between colors, as lines one pixel wide. A pixel is on a border if the color changes more sharply
+ * there than right before and behind it. Of red, green and blue, the one that changes most at the pixel counts.
+ */
+internal fun bordersIn(channels: List<Layer>): Mask {
     val width = channels[0].width
     val height = channels[0].height
     val strength = FloatArray(width * height)
@@ -264,115 +226,5 @@ private class Strips(private val channel: Layer, private val borders: Mask, priv
         private fun middle(layer: Layer, distance: Double) = layer.at((x + dx * distance / 2).roundToInt(), (y + dy * distance / 2).roundToInt())
         private fun after(layer: Layer, distance: Double) =
             layer.at((x + dx * (distance + 5)).roundToInt(), (y + dy * (distance + 5)).roundToInt())
-    }
-}
-
-/** How far beside an outline the filter must not draw, in pixels at [SCALE]. Its own two borders lie there. */
-private const val BESIDE = 4
-private const val AROUND = 8
-
-/** How far the middle line of an outline may go on, to where other ink begins, and how far it may turn there. */
-private const val LONGEST_BRIDGE = 16
-private const val MOST_TURN = 0.6
-private const val LOOK_BACK = 8
-
-/** A line that is nearly a ring gets closed if the gap is at most this share of its length. */
-private const val WIDEST_RING_GAP = 0.45
-
-/** The [strips] that outlines cover, at [SCALE]. */
-internal class DrawnOutlines(private val strips: Mask) {
-
-    /** Marks the outlines and their borders, in the size of the page. */
-    fun near(width: Int, height: Int): Mask = within(BESIDE, width, height)
-
-    /** Marks a little more than [near]. A line that never leaves it is what is left of a border. */
-    fun around(width: Int, height: Int): Mask = within(AROUND, width, height)
-
-    private fun within(reach: Int, width: Int, height: Int): Mask {
-        val near = strips.grown(reach)
-        return Mask(width, height) {
-            val x = (it % width) * strips.width / width
-            val y = (it / width) * strips.height / height
-            near[y * strips.width + x]
-        }
-    }
-
-    /** One line along the middle of each outline, which goes on to the other [lines] that begin at its ends. */
-    fun middles(lines: Layer): Layer {
-        val middles = strips.thinned().withoutStairs()
-        val small = lines.scaled(SCALE)
-        val ink = Mask(middles.width, middles.height) { middles[it] || small[it] > 0.4f }
-        val bridges = Mask(middles.width, middles.height)
-        middles.forEachBlob { line ->
-            val ends = mutableListOf<LineEnd>()
-            line.forEach { if (middles.neighbors(it).size == 1) ends.add(middles.endAt(it)) }
-            if (ends.size == 2 && ends[0].distanceTo(ends[1]) < WIDEST_RING_GAP * line.size && ends[0].bendsTo(ends[1])) {
-                bridges.drawCurve(ends[0], ends[1])
-            } else {
-                ends.forEach { bridges.goOn(it, ink) }
-            }
-        }
-
-        val soft = Layer(middles.width, middles.height) { if (middles[it] || bridges[it]) 1f else 0f }.blurred(1.0)
-        val full = Enlarged(soft, lines.width, lines.height)
-        return Layer(lines.width, lines.height) { ((full[it] - 0.2f) / 0.12f).coerceIn(0f, 1f) }
-    }
-
-    private fun Mask.endAt(end: Int): LineEnd {
-        val own = mutableSetOf(end)
-        var back = end
-        repeat(LOOK_BACK) { neighbors(back).firstOrNull { own.add(it) }?.let { back = it } }
-        val aheadX = (end % width - back % width).toDouble()
-        val aheadY = (end / width - back / width).toDouble()
-        val length = max(hypot(aheadX, aheadY), 1.0)
-        return LineEnd(end % width, end / width, aheadX / length, aheadY / length, own)
-    }
-
-    /** Draws from the [end] to the nearest [ink] ahead of it. */
-    private fun Mask.goOn(end: LineEnd, ink: Mask) {
-        var nearest = LONGEST_BRIDGE + 1.0
-        var toX = 0
-        var toY = 0
-        for (y in max(0, end.y - LONGEST_BRIDGE)..min(height - 1, end.y + LONGEST_BRIDGE)) {
-            for (x in max(0, end.x - LONGEST_BRIDGE)..min(width - 1, end.x + LONGEST_BRIDGE)) {
-                val i = y * width + x
-                if (!ink[i] || i in end.own) continue
-                val distance = hypot((x - end.x).toDouble(), (y - end.y).toDouble())
-                val ahead = (x - end.x) * end.aheadX + (y - end.y) * end.aheadY
-                if (distance >= nearest || ahead < MOST_TURN * distance) continue
-                nearest = distance
-                toX = x
-                toY = y
-            }
-        }
-        if (nearest <= LONGEST_BRIDGE) drawCurve(end, LineEnd(toX, toY, 0.0, 0.0, emptySet()))
-    }
-
-    /** Draws a curve that leaves both ends in the direction in which their lines were going. */
-    private fun Mask.drawCurve(from: LineEnd, to: LineEnd) {
-        val distance = from.distanceTo(to)
-        val steps = 3 * distance.roundToInt() + 1
-        for (k in 0..steps) {
-            val t = k.toDouble() / steps
-            val u = 1 - t
-            fun between(a: Int, aAhead: Double, b: Int, bAhead: Double) =
-                u * u * u * a + 3 * u * u * t * (a + aAhead * distance / 3) + 3 * u * t * t * (b + bAhead * distance / 3) + t * t * t * b
-            val x = between(from.x, from.aheadX, to.x, to.aheadX).roundToInt().coerceIn(0, width - 1)
-            val y = between(from.y, from.aheadY, to.y, to.aheadY).roundToInt().coerceIn(0, height - 1)
-            this[y * width + x] = true
-        }
-    }
-}
-
-/** An end of a line, the direction in which the line would go on, and the last pixels of the line. */
-private class LineEnd(val x: Int, val y: Int, val aheadX: Double, val aheadY: Double, val own: Set<Int>) {
-
-    fun distanceTo(other: LineEnd): Double = hypot((x - other.x).toDouble(), (y - other.y).toDouble())
-
-    /** Whether both ends go toward each other, as those of an open ring do. */
-    fun bendsTo(other: LineEnd): Boolean {
-        val towardX = other.x - x
-        val towardY = other.y - y
-        return aheadX * towardX + aheadY * towardY > 0 && other.aheadX * towardX + other.aheadY * towardY < 0
     }
 }

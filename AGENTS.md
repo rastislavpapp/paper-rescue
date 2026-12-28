@@ -34,15 +34,18 @@ can stay at one line.
 
 - While working: `./gradlew testDebugUnitTest -PnewestAndroidOnly --tests '*CollectionsTest'`, with the class you need. It
   runs on one Android version instead of two, in about half the time. CI runs the full suite on both.
+- The tests inside the module `coloringpage` need no Android: `./gradlew :coloringpage:test`.
 - In a sandbox, run the same command with `scripts/gradle-in-sandbox` in place of `./gradlew`, one at a time. Plain
   `./gradlew` fails there: "could not resolve", or "timeout waiting to lock journal cache".
 
 ## Checking the conversion
 
-The conversion is in `app/src/main/kotlin/io/github/rastislavpapp/paperrescue/coloringpage/`. Start at `toColoringPage`
-in `ColoringPage.kt`. After changing what the conversion does, run `scripts/compare-pages` instead of viewing whole pages: images
-are what fills the context. A change that only reshapes code (splitting a line, renaming, moving a function) does not need it;
-reordering steps or touching arithmetic does.
+The conversion is the module `coloringpage`: plain Kotlin, which must not use Android. Only `ColoringPageConverter` and
+`ColoringPageConverterFactory` are public. Start at `PencilFilterConverter`, the implementation, in the package
+`pencilfilter`. The package `raster` has the general tools for pixels that it uses. The app calls it through
+`toColoringPage`, and `ColoringPageTest` in the app tests both. After changing what the conversion does, run
+`scripts/compare-pages` instead of viewing whole pages: images are what fills the context. A change that only reshapes
+code (splitting a line, renaming, moving a function) does not need it; reordering steps or touching arithmetic does.
 
 1. Read the printed report. Nothing changed: done. To compare two rules, use its `average` line: a good rule takes much
    from the background and little from the figures. Boxes for new test images go in `.test-data/figures.txt`.

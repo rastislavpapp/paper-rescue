@@ -5,8 +5,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Blob
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
 import kotlin.math.max
 import kotlin.math.min
 
@@ -24,7 +28,10 @@ private const val FADE = 0.5f
 private const val BLACK = 8f
 private const val LIGHTEST = 0.4f
 
-/** A line gets one shade from side to side: that of its darkest pixels this near, evened out as far. */
+/**
+ * A line has the same shade of gray across its whole width. For that, each pixel gets the shade of the darkest one
+ * within this many pixels, and the shades are then blurred by as much.
+ */
 private const val SHADE_REACH = 3
 
 /** A piece needs this much ink, in pixels, where dark ones count up to [MOST_WEIGHT] times. Less is a speck. */
@@ -40,8 +47,9 @@ private const val CALM_NEEDS = 0.1f
 private const val CALM_NEEDS_STRENGTH = 0.5f
 
 /**
- * In a busy one a faint piece needs up to this many times as much, as it is more likely a leaf or a blade of grass.
- * One this dark needs no more than elsewhere: a small face in a crowd is made of short lines too.
+ * In a busy place a faint piece needs up to [BUSY_NEEDS] times as much ink, as it is more likely a leaf or a blade of
+ * grass. The darker the piece, the less extra it needs, and from [CLEARLY_STRONG] on none: the dark short lines there
+ * may be a small face in a crowd.
  */
 private const val BUSY_NEEDS = 4f
 private const val CLEARLY_STRONG = 10f
@@ -53,10 +61,12 @@ private const val CLEARLY_STRONG = 10f
  * Two things are drawn in another way. An outline that somebody drew with a broad pen would get a line on each side,
  * so it gets one along its middle ([drawnOutlines]). Pupils and noses are filled in ([solidAreas]).
  */
-internal fun inkOf(pixels: IntArray, width: Int, height: Int): Layer {
-    val outlines = drawnOutlines(pixels, width, height)
-    val solid = solidAreas(pixels, width, height)
-    val ink = linesBeside(outlines, solid.grown(4), pixels, width, height)
+internal fun inkOf(image: ColorImage): Layer {
+    val width = image.width
+    val height = image.height
+    val outlines = drawnOutlines(image)
+    val solid = solidAreas(image)
+    val ink = linesBeside(outlines, solid.grown(4), image)
     val middles = outlines.middles(ink)
     Layer(width, height) { if (solid[it]) 1f else 0f }.forEachBlurredRow(1.2) { y, soft ->
         for (x in 0 until width) {
@@ -67,12 +77,13 @@ internal fun inkOf(pixels: IntArray, width: Int, height: Int): Layer {
     return ink
 }
 
-/** The lines that the filter finds, except along the [outlines], unless a solid area is there. */
-private fun linesBeside(outlines: DrawnOutlines, inOrBesideSolid: Mask, pixels: IntArray, width: Int, height: Int): Layer {
-    val measured = darknessOf(pixels, width, height)
-    val besideOutline = outlines.near(width, height)
+/** The lines where [darknessOf] is high enough, except along the [outlines], unless a solid area is there. */
+private fun linesBeside(outlines: DrawnOutlines, inOrBesideSolid: Mask, image: ColorImage): Layer {
+    val measured = darknessOf(image)
+    val besideOutline = outlines.near(image.width, image.height)
     measured.dark.change { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
-    return linesFrom(measured).withoutPiecesWithin(outlines.around(width, height) and inOrBesideSolid.inverted())
+    val aroundOutline = outlines.around(image.width, image.height)
+    return linesFrom(measured).withoutPiecesWithin(aroundOutline and inOrBesideSolid.inverted())
 }
 
 private fun Layer.withoutPiecesWithin(area: Mask): Layer {

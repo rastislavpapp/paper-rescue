@@ -5,11 +5,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.raster
 
-import java.util.stream.IntStream
-import kotlin.math.ceil
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -77,7 +74,7 @@ internal class Layer(val width: Int, val height: Int, private val values: FloatA
 
     /** Like [blurred], but hands over one row at a time, which saves the memory for a whole layer. */
     inline fun forEachBlurredRow(sigma: Double, crossinline action: (y: Int, row: FloatArray) -> Unit) {
-        val weights = blurWeights(sigma)
+        val weights = BellCurve.blurWeights(sigma)
         val sideways = blurredSideways(weights)
         forEachRow(height) { y -> action(y, blurredRow(sideways, y, weights)) }
     }
@@ -177,39 +174,9 @@ internal class Layer(val width: Int, val height: Int, private val values: FloatA
     }
 }
 
-/** A small layer, read as if it had been scaled to this size. For smooth values, that saves much memory. */
-internal class Enlarged(private val small: Layer, private val width: Int, private val height: Int) {
-
-    operator fun get(i: Int): Float =
-        small.between((i % width + 0.5) * small.width / width - 0.5, (i / width + 0.5) * small.height / height - 0.5)
-}
-
-/** The weight of a pixel itself, and of those up to [reach] pixels away. */
-internal fun bellCurve(sigma: Double, reach: Int) = FloatArray(reach + 1) { exp(-0.5 * it * it / (sigma * sigma)).toFloat() }
-
-/** Like [bellCurve], but the weights of all pixels, on both sides, add up to 1. */
-internal fun blurWeights(sigma: Double): FloatArray {
-    val weights = bellCurve(sigma, reach = ceil(3 * sigma).toInt())
-    val total = 2 * weights.sum() - weights[0]
-    for (k in weights.indices) weights[k] /= total
-    return weights
-}
-
 /** Asks for the values on several processor cores at once, so [valueAt] must not change anything. */
 internal inline fun Layer(width: Int, height: Int, crossinline valueAt: (Int) -> Float): Layer {
     val values = FloatArray(width * height)
     forEachRow(height) { y -> for (i in y * width until (y + 1) * width) values[i] = valueAt(i) }
     return Layer(width, height, values)
 }
-
-/**
- * The direction in which a line runs through each pixel, as a step of one pixel to the right and down.
- * Neighbors run nearly alike, so [x] and [y] have one value for each square of two by two pixels.
- */
-internal class Directions(val x: Layer, val y: Layer) {
-
-    fun indexAt(column: Int, row: Int): Int = row / 2 * x.width + column / 2
-}
-
-/** Does the rows of an image on several processor cores at once. */
-internal fun forEachRow(height: Int, action: (Int) -> Unit) = IntStream.range(0, height).parallel().forEach { action(it) }

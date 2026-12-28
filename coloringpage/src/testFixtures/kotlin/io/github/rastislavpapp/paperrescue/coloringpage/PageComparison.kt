@@ -7,7 +7,10 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage
 
-import android.graphics.Bitmap
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.BlobFinder
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.thinned
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.withoutStairs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -24,30 +27,49 @@ private const val TINY_AREA = 340
 private const val LEAST_INK = 2250
 
 /** The side of the square that one spot covers. */
-internal const val SPOT_SIZE = 360
+public const val SPOT_SIZE: Int = 360
 private const val STEP = 30
 
+/** Faint lines are gray, 153 at the lightest. They count as ink too. */
+public const val LIGHTEST_INK: Int = 192
+
+/** A coloring page to be compared with another version of it. All that counts is where it has ink. */
+public class ComparedPage internal constructor(internal val ink: Mask) {
+    public val width: Int = ink.width
+    public val height: Int = ink.height
+
+    /** From the colors of a page, row by row. */
+    public constructor(pixels: IntArray, width: Int, height: Int) :
+        this(Mask(width, height) { pixels[it] and 0xff < LIGHTEST_INK })
+
+    public fun isInk(i: Int): Boolean = ink[i]
+}
+
 /** A square part of the page where ink was [added] or [removed], both in pixels. */
-internal class Spot(val left: Int, val top: Int, val added: Int, val removed: Int)
+public class Spot(public val left: Int, public val top: Int, public val added: Int, public val removed: Int)
 
 /** Ink that went and came, in percent of the ink that was there before. */
-internal class InkChange(val lostPercent: Double, val addedPercent: Double)
+public class InkChange(public val lostPercent: Double, public val addedPercent: Double)
 
 /** What differs between two versions of the same page. Says nothing about which one is nicer. */
-internal class PageChanges(private val before: Mask, after: Mask) {
-    val added = after without before.grown(ALLOWED_SHIFT)
-    val removed = before without after.grown(ALLOWED_SHIFT)
+public class PageChanges(before: ComparedPage, after: ComparedPage) {
+    private val before = before.ink
+    private val added = after.ink without before.ink.grown(ALLOWED_SHIFT)
+    private val removed = before.ink without after.ink.grown(ALLOWED_SHIFT)
+
+    public fun isAdded(i: Int): Boolean = added[i]
+    public fun isRemoved(i: Int): Boolean = removed[i]
 
     /** The squares that hold the changes, those with the most changed ink first. */
-    val spots: List<Spot> = findSpots()
+    public val spots: List<Spot> = findSpots()
 
-    /** What changed inside [part] of the page, or null if there was too little ink to tell. */
-    fun within(part: Mask): InkChange? {
-        val ink = part.indices.count { part[it] && before[it] }
+    /** What changed in the part of the page where [isInside] is true, or null if there was too little ink to tell. */
+    public fun within(isInside: (Int) -> Boolean): InkChange? {
+        val ink = before.indices.count { isInside(it) && before[it] }
         if (ink < LEAST_INK) return null
         return InkChange(
-            lostPercent = 100.0 * part.indices.count { part[it] && removed[it] } / ink,
-            addedPercent = 100.0 * part.indices.count { part[it] && added[it] } / ink
+            lostPercent = 100.0 * before.indices.count { isInside(it) && removed[it] } / ink,
+            addedPercent = 100.0 * before.indices.count { isInside(it) && added[it] } / ink
         )
     }
 
@@ -102,22 +124,23 @@ internal class PageChanges(private val before: Mask, after: Mask) {
 }
 
 /** Rough numbers about one page. They show side effects of a change, not whether the page is good. */
-internal class PageNumbers(page: Mask) {
-    private val lines = page.thinned().withoutStairs()
+public class PageNumbers(page: ComparedPage) {
+    private val ink = page.ink
+    private val lines = ink.thinned().withoutStairs()
 
-    val inkPercent = 100.0 * page.indices.count { page[it] } / (page.width * page.height)
+    public val inkPercent: Double = 100.0 * ink.indices.count { ink[it] } / (page.width * page.height)
 
     /** Connected drawings: a figure whose lines all touch is one. */
-    val pieces = page.blobSizes().size
+    public val pieces: Int = ink.blobSizes().size
 
     /** Line ends inside the page. More of them usually means more gaps or stray lines. */
-    val looseEnds = lines.indices.count { i ->
+    public val looseEnds: Int = lines.indices.count { i ->
         lines[i] && lines.neighbors(i).size == 1 &&
             i % page.width in 5 until page.width - 5 && i / page.width in 5 until page.height - 5
     }
 
     /** Closed areas too small to color. More of them usually means clutter. */
-    val tinyAreas = page.inverted().blobSizes().count { it < TINY_AREA }
+    public val tinyAreas: Int = ink.inverted().blobSizes().count { it < TINY_AREA }
 }
 
 private infix fun Mask.without(other: Mask) = this and other.inverted()
@@ -125,13 +148,4 @@ private infix fun Mask.without(other: Mask) = this and other.inverted()
 private fun Mask.blobSizes(): List<Int> {
     val blobs = BlobFinder(this)
     return generateSequence { blobs.next()?.size }.toList()
-}
-
-/** Faint lines are gray, 153 at the lightest. They count as ink too. */
-internal const val LIGHTEST_INK = 192
-
-internal fun Bitmap.ink(): Mask {
-    val pixels = IntArray(width * height)
-    getPixels(pixels, 0, width, 0, 0, width, height)
-    return Mask(width, height) { pixels[it] and 0xff < LIGHTEST_INK }
 }

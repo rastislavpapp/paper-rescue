@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.common
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,6 +15,11 @@ import android.graphics.Paint
 import android.graphics.Rect
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import io.github.rastislavpapp.paperrescue.coloringpage.ComparedPage
+import io.github.rastislavpapp.paperrescue.coloringpage.InkChange
+import io.github.rastislavpapp.paperrescue.coloringpage.PageChanges
+import io.github.rastislavpapp.paperrescue.coloringpage.PageNumbers
+import io.github.rastislavpapp.paperrescue.coloringpage.SPOT_SIZE
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -108,20 +113,20 @@ class ComparePages {
     }
 
     private fun compare(name: String, original: File, old: File, new: File, text: StringBuilder): Compared? {
-        val before = BitmapFactory.decodeFile(old.path).ink()
-        val after = BitmapFactory.decodeFile(new.path).ink()
+        val before = page(old)
+        val after = page(new)
         if (before.width != after.width || before.height != after.height) {
             text.append("$name: the page size changed, cannot compare\n")
             return null
         }
         val changes = PageChanges(before, after)
         val score = figures[name]?.let { boxes ->
-            val onFigure = Mask(before.width, before.height) { i ->
+            val isOnFigure = { i: Int ->
                 val x = (i % before.width).toDouble() / before.width
                 val y = (i / before.width).toDouble() / before.height
                 boxes.any { (left, top, right, bottom) -> x in left..right && y in top..bottom }
             }
-            changes.within(onFigure) to changes.within(onFigure.inverted())
+            changes.within(isOnFigure) to changes.within { !isOnFigure(it) }
         }
         if (score != null) scores += score
         if (changes.spots.isEmpty()) return null
@@ -153,12 +158,12 @@ class ComparePages {
     }
 
     /** Kept lines gray, new ones green, lost ones red. */
-    private fun overlay(after: Mask, changes: PageChanges): Bitmap {
+    private fun overlay(after: ComparedPage, changes: PageChanges): Bitmap {
         val pixels = IntArray(after.width * after.height) {
             when {
-                changes.added[it] -> Color.rgb(0, 150, 0)
-                changes.removed[it] -> Color.rgb(230, 0, 0)
-                after[it] -> Color.GRAY
+                changes.isAdded(it) -> Color.rgb(0, 150, 0)
+                changes.isRemoved(it) -> Color.rgb(230, 0, 0)
+                after.isInk(it) -> Color.GRAY
                 else -> Color.WHITE
             }
         }
@@ -224,6 +229,13 @@ class ComparePages {
             }
             append("</div>")
         }
+    }
+
+    private fun page(file: File): ComparedPage {
+        val image = BitmapFactory.decodeFile(file.path)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        return ComparedPage(pixels, image.width, image.height)
     }
 
     private fun save(picture: Bitmap, file: File) {

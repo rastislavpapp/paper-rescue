@@ -21,11 +21,11 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.rastislavpapp.paperrescue.coloringpage.toColoringPage
 import io.github.rastislavpapp.paperrescue.common.ImageExporter
 import io.github.rastislavpapp.paperrescue.common.ImageLoader
 import io.github.rastislavpapp.paperrescue.common.OriginalCopies
 import io.github.rastislavpapp.paperrescue.common.OriginalCopy
+import io.github.rastislavpapp.paperrescue.common.toColoringPage
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageFolder

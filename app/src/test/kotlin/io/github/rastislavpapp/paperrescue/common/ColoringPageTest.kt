@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.common
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -15,6 +15,7 @@ import android.graphics.Path
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
+import io.github.rastislavpapp.paperrescue.coloringpage.LIGHTEST_INK
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -290,7 +291,7 @@ class ColoringPageTest {
         strokeWidth = width
     }
 
-    private fun Bitmap.inkedPixels(): Int = ink().let { ink -> ink.indices.count { ink[it] } }
+    private fun Bitmap.inkedPixels(): Int = (0 until height).sumOf { y -> (0 until width).count { x -> isDark(x, y) } }
 
     /** How many separate lines there are from left to right, halfway down. */
     private fun Bitmap.linesAcrossMiddle(): Int =

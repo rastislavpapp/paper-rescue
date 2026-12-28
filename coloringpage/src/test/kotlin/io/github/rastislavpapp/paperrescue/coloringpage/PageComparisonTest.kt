@@ -7,6 +7,7 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage
 
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,21 +37,21 @@ class PageComparisonTest {
 
     @Test
     fun `lost ink is counted apart for each part of the page`() {
-        val top = Mask(800, 800) { it / 800 < 400 }
+        val isInTop = { i: Int -> i / 800 < 400 }
         val changes = PageChanges(
             page { line(100, 0..799); line(200, 0..799); line(600, 0..799) },
             page { line(100, 0..799); line(600, 0..799) }
         )
 
-        assertEquals(50.0, changes.within(top)!!.lostPercent, 0.01)
-        assertEquals(0.0, changes.within(top.inverted())!!.lostPercent, 0.01)
+        assertEquals(50.0, changes.within(isInTop)!!.lostPercent, 0.01)
+        assertEquals(0.0, changes.within { !isInTop(it) }!!.lostPercent, 0.01)
     }
 
     @Test
     fun `a part without ink has no percentage`() {
         val changes = PageChanges(page { line(100, 0..799) }, page { })
 
-        assertEquals(null, changes.within(Mask(800, 800) { it / 800 > 400 }))
+        assertEquals(null, changes.within { it / 800 > 400 })
     }
 
     @Test
@@ -63,7 +64,7 @@ class PageComparisonTest {
         assertEquals(listOf(1, 2), listOf(whole.pieces, broken.pieces))
     }
 
-    private fun page(draw: Mask.() -> Unit) = Mask(800, 800).apply(draw)
+    private fun page(draw: Mask.() -> Unit) = ComparedPage(Mask(800, 800).apply(draw))
 
     /** A level line, 3 px wide. */
     private fun Mask.line(y: Int, columns: IntRange) {

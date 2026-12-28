@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.raster
 
 /** Reduces every shape to a line one pixel wide (Zhang-Suen thinning). Pixels on the image edge are dropped. */
 internal fun Mask.thinned(): Mask {
@@ -84,8 +84,3 @@ private fun Mask.isSpare(i: Int): Boolean {
     fun isEmpty(k: Int) = !this[i + around[k % 8]]
     return (0..6 step 2).count { isEmpty(it) && !(isEmpty(it + 1) && isEmpty(it + 2)) } == 1
 }
-
-internal fun Mask.neighbors(i: Int): List<Int> =
-    intArrayOf(-width, 1, width, -1, -width + 1, width + 1, width - 1, -width - 1)
-        .map { i + it }
-        .filter { this[it] }

@@ -5,33 +5,28 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.common
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import io.github.rastislavpapp.paperrescue.coloringpage.ColoringPageConverter
+import io.github.rastislavpapp.paperrescue.coloringpage.ColoringPageConverterFactory
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Every image is converted at this size, so that widths and lengths in pixels mean the same for all of them.
- * At 1400 lines are visibly jagged. More than this looks the same and takes more memory.
- */
-private const val LONG_SIDE = 2100
+private val converter = ColoringPageConverterFactory.create()
 
 /**
  * Turns an image into a coloring page: black and gray lines on white, to be printed and colored by hand.
  *
- * Lines appear along drawn outlines, and where a darker color meets a lighter one. Large areas stay white, even dark
- * ones, to leave room for coloring. Only very small ones, such as a pupil, may be filled in.
+ * The page keeps the image's proportions, with its longer side [ColoringPageConverter.longSide] pixels. Transparent
+ * parts count as white. This is slow, so call it in the background.
  *
- * It works like a pencil filter: a pixel gets ink if it is clearly darker than the ones around it. Texture and specks
- * are left out. [inkOf] decides how much ink each pixel gets.
- *
- * The page keeps the image's proportions, with its longer side [LONG_SIDE] pixels. Transparent parts count as white.
- * This is slow, so call it in the background.
+ * The conversion itself is done by a [ColoringPageConverter]. It knows nothing about Android, only pixels. So this
+ * function scales the image to the right size, draws it on white, and passes on its pixels.
  */
 fun toColoringPage(image: Bitmap): Bitmap {
     val prepared = onWhiteBackground(resized(image))
@@ -40,16 +35,12 @@ fun toColoringPage(image: Bitmap): Bitmap {
     val pixels = IntArray(width * height)
     prepared.getPixels(pixels, 0, width, 0, 0, width, height)
 
-    val ink = inkOf(pixels, width, height)
-    for (i in pixels.indices) {
-        val gray = (255 * (1 - ink[i])).roundToInt()
-        pixels[i] = Color.rgb(gray, gray, gray)
-    }
-    return createBitmap(width, height).apply { setPixels(pixels, 0, width, 0, 0, width, height) }
+    val page = converter.convert(pixels, width, height)
+    return createBitmap(width, height).apply { setPixels(page, 0, width, 0, 0, width, height) }
 }
 
 private fun resized(image: Bitmap): Bitmap {
-    val scale = LONG_SIDE.toDouble() / max(image.width, image.height)
+    val scale = converter.longSide.toDouble() / max(image.width, image.height)
     return image.scale(
         (image.width * scale).roundToInt().coerceAtLeast(1),
         (image.height * scale).roundToInt().coerceAtLeast(1)

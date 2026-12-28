@@ -5,8 +5,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package io.github.rastislavpapp.paperrescue.coloringpage
+package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.BellCurve
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Directions
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Enlarged
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.forEachRow
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -34,8 +40,9 @@ private const val CLEAR = 8f
 private const val NEARBY = 5
 
 /**
- * A place is calm if few pixels around are at least [UNEVEN] darker than their surroundings: like a plain face, unlike snow
- * or leaves. At most this share is fully calm, and from [BUSY_SHARE] on not at all.
+ * Tells calm places, such as a plain face, from busy ones, such as snow or leaves. A pixel is uneven if it is more than
+ * [UNEVEN] darker than its surroundings. Where at most [CALM_SHARE] of the pixels around are uneven, the place is fully
+ * calm. From [BUSY_SHARE] on it is not calm at all, and in between it is partly calm.
  */
 private const val UNEVEN = 1.5f
 private const val CALM_SHARE = 0.15f
@@ -82,8 +89,8 @@ internal class Calmness(private val unevenShare: Enlarged) {
 }
 
 /**
- * Finds where an image could get lines, the first step of [toColoringPage]: measures how much darker each pixel is than
- * what lies around it. Red, green and blue are compared separately, and the one where it shows most counts.
+ * Measures how much darker each pixel of an image is than what lies around it. [inkOf] draws lines where that is
+ * enough. Red, green and blue are compared separately, and the one that shows the greatest difference counts.
  *
  * The result is evened out along lines: that keeps a line, but grain in the image, which has no direction, fades.
  * Then lines in a crowd are weakened, because they are more likely texture, such as cloth or leaves.
@@ -91,24 +98,26 @@ internal class Calmness(private val unevenShare: Enlarged) {
  * Each layer is several megabytes, and an app gets little memory. So the steps are functions of their own: what one of
  * them no longer needs is gone before the next begins.
  */
-internal fun darknessOf(pixels: IntArray, width: Int, height: Int): Darkness {
-    val slopes = Slopes(width, height)
-    val measured = comparedWithSurroundings(pixels, width, height, slopes)
+internal fun darknessOf(image: ColorImage): Darkness {
+    val slopes = Slopes(image.width, image.height)
+    val measured = comparedWithSurroundings(image, slopes)
     return Darkness(measured.dark.averagedAlongLines(slopes, measured.calm).weakerInCrowds(), measured.calm)
 }
 
 /** Also collects the [slopes] on the way. */
-private fun comparedWithSurroundings(pixels: IntArray, width: Int, height: Int, slopes: Slopes): Darkness {
-    val fine = Layer(width, height, FloatArray(pixels.size))
-    val coarse = Layer(width, height, FloatArray(pixels.size))
+private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes): Darkness {
+    val width = image.width
+    val height = image.height
+    val fine = Layer(width, height, FloatArray(width * height))
+    val coarse = Layer(width, height, FloatArray(width * height))
     val tones = FloatArray(256) { (255 * (it / 255.0).pow(TONE)).toFloat() }
     for (shift in listOf(16, 8, 0)) {
-        val color = Layer(width, height) { tones[pixels[it] shr shift and 0xff] }
+        val color = Layer(width, height) { tones[image[it] shr shift and 0xff] }
         color.blur(FINEST)
         color.addDarkness(FINEST, fine)
 
         // Starts over from the sharp color. Reading it again takes less memory than keeping it.
-        color.change { tones[pixels[it] shr shift and 0xff] }
+        color.change { tones[image[it] shr shift and 0xff] }
         color.blur(FINE)
         slopes.add(color)
         color.addDarkness(FINE, fine)
@@ -147,8 +156,8 @@ private fun Layer.averagedAlongLines(slopes: Slopes, calm: Calmness): Layer {
     val directions = slopes.directions(DIRECTION_BLUR)
     val steadyDirections = slopes.directions(STEADY_DIRECTION_BLUR)
     val steadiness = slopes.steadiness(STEADINESS_BLUR)
-    val shortWay = bellCurve(ALONG_LINE, reach = ceil(2 * ALONG_LINE).toInt())
-    val longWay = bellCurve(ALONG_STEADY_LINE, reach = ceil(2 * ALONG_STEADY_LINE).toInt())
+    val shortWay = BellCurve.weights(ALONG_LINE, reach = ceil(2 * ALONG_LINE).toInt())
+    val longWay = BellCurve.weights(ALONG_STEADY_LINE, reach = ceil(2 * ALONG_STEADY_LINE).toInt())
     return Layer(width, height) {
         val short = averageAlong(directions, it, shortWay)
         val share = ((steadiness[it] - UNSTEADY) / (STEADY - UNSTEADY)).coerceIn(0f, 1f)
