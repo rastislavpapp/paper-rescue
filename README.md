@@ -24,6 +24,21 @@ Needs JDK 21 or newer and the Android SDK.
 ./gradlew assembleDebug
 ```
 
+## Releasing
+
+Raise `versionName` and `versionCode` in `app/build.gradle.kts`, commit, and
+push a tag with the same name as the version:
+
+```
+git tag 0.2.0
+git push origin 0.2.0
+```
+
+GitHub then tests, signs and publishes the release. See
+`.github/workflows/release.yml`.
+
+## License
+
 Licensed under the GNU GPL v3 or later. See `LICENSE`.
 
 Printing uses [PDFjet](https://github.com/edragoev1/pdfjet), under the MIT
