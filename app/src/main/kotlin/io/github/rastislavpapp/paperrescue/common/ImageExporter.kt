@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.content.FileProvider
 import io.github.rastislavpapp.paperrescue.MainActivity
+import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -26,30 +27,43 @@ import java.util.UUID
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
 /**
- * Shares an image with another app, which the user picks in the system's share sheet.
+ * Shares images with another app, which the user picks in the system's share sheet.
  *
- * The other app gets a copy from the cache, never access to the image folder.
+ * The other app gets copies from the cache, never access to the image folder.
  */
 object ImageExporter {
 
-    fun share(context: Context, image: Bitmap) =
-        share(context, newFileName(), "image/png") { writePng(image, it) }
-
-    /** Shares an exact copy of a file, as the other app has no access to where it is. */
-    fun share(context: Context, file: Uri, name: String, type: String) = share(context, name, type) { output ->
-        val input = context.contentResolver.openInputStream(file) ?: throw IOException("Cannot read $file")
-        input.use { it.copyTo(output) }
+    fun share(context: Context, image: Bitmap) {
+        val copy = copyTo(newFolder(context), newFileName()) { writePng(image, it) }
+        openShareSheet(context, listOf(addressOf(copy, context)), "image/png")
     }
 
-    private fun share(context: Context, name: String, type: String, write: (OutputStream) -> Unit) {
+    /** Shares exact copies of [images], all at once and under their own names. */
+    fun share(context: Context, images: List<KeptImage>) {
+        val folder = newFolder(context)
+        val copies = images.map { image ->
+            copyTo(folder, image.name) { output ->
+                val input = context.contentResolver.openInputStream(image.uri)
+                    ?: throw IOException("Cannot read ${image.name}")
+                input.use { it.copyTo(output) }
+            }
+        }
+        val type = images.map { it.type }.distinct().singleOrNull() ?: "image/*"
+        openShareSheet(context, copies.map { addressOf(it, context) }, type)
+    }
+
+    /** A folder for the copies of one share, so that they can keep their names. */
+    private fun newFolder(context: Context): File {
         val shared = File(context.cacheDir, "shared").apply { mkdirs() }
         deleteOldCopies(shared)
-
-        // Its own folder, so that it can keep its name.
-        val copy = File(File(shared, UUID.randomUUID().toString()).apply { mkdirs() }, name)
-        copy.outputStream().use(write)
-        openShareSheet(context, FileProvider.getUriForFile(context, "${context.packageName}.files", copy), type)
+        return File(shared, UUID.randomUUID().toString()).apply { mkdirs() }
     }
+
+    private fun copyTo(folder: File, name: String, write: (OutputStream) -> Unit): File =
+        File(folder, name).also { it.outputStream().use(write) }
+
+    private fun addressOf(copy: File, context: Context): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
 
     /** Android never says when the other app is done reading, so each copy is kept for a day. */
     private fun deleteOldCopies(folder: File) {
@@ -57,12 +71,19 @@ object ImageExporter {
         folder.listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.deleteRecursively() }
     }
 
-    private fun openShareSheet(context: Context, copy: Uri, imageType: String) {
-        val send = Intent(Intent.ACTION_SEND).apply {
+    /** Many apps that accept one image do not accept several, so one is sent as such. */
+    private fun openShareSheet(context: Context, copies: List<Uri>, imageType: String) {
+        val send = Intent(if (copies.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
             type = imageType
-            putExtra(Intent.EXTRA_STREAM, copy)
-            // The share sheet takes its preview from here.
-            clipData = ClipData.newRawUri(null, copy)
+            if (copies.size == 1) {
+                putExtra(Intent.EXTRA_STREAM, copies.single())
+            } else {
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(copies))
+            }
+            // The share sheet takes its preview from here, and the permission to read covers what is here.
+            clipData = ClipData.newRawUri(null, copies.first()).apply {
+                copies.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val shareSheet = Intent.createChooser(send, null).apply {

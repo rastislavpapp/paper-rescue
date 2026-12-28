@@ -35,9 +35,12 @@ import kotlinx.coroutines.withContext
 private const val LONG_SIDE = 384
 private const val CACHE_BYTES = 48 * 1024 * 1024
 
-/** A small version of an image, decoded at about the size it is shown at. */
+/**
+ * A small version of an image, decoded at about the size it is shown at. [description] is null where the text beside it
+ * says enough.
+ */
 @Composable
-fun Thumbnail(image: KeptImage, description: String, modifier: Modifier) {
+fun Thumbnail(image: KeptImage, description: String?, modifier: Modifier) {
     val context = LocalContext.current
     val key = "${image.uri} ${image.modified}"
     val state by produceState(Thumbnails.cached(key), key) {

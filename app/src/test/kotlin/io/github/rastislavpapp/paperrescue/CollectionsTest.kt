@@ -22,10 +22,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-private const val CASTLE = "castle.png"
-private const val CASTLE_PAGE = "castle-coloring-page.png"
-private const val OLAF_PAGE = "olaf-coloring-page.png"
-
 /** Exactly as the app wrote it with org.json, before it used kotlinx.serialization. */
 private const val LIST_FROM_ORG_JSON = """{
   "version": 1,
@@ -63,13 +59,13 @@ class CollectionsTest : AppTest() {
 
         model.chooseCollection()
         waitUntil { model.folderNeeded }
-        assertFalse(model.choosingCollection)
+        assertNull(model.choosing)
         pickFolder()
-        assertTrue(model.choosingCollection)
-        doAndWait { model.addToNewCollection(" Frozen ", imageToAdd()) }
+        assertEquals(Choosing.TO_ADD, model.choosing)
+        doAndWait { model.addToNewCollection(" Frozen ", imagesToAdd()) }
 
-        assertFalse(model.choosingCollection)
-        assertEquals(R.string.added, model.message)
+        assertNull(model.choosing)
+        assertEquals(R.string.added, model.message?.text)
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
         assertTrue("${folder.names}", CASTLE in folder.names)
     }
@@ -80,9 +76,9 @@ class CollectionsTest : AppTest() {
         convert(images.add(CASTLE, redImage()))
 
         doAndWait { model.save(newColoringPage()) }
-        doAndWait { model.addToNewCollection("Frozen", imageToAdd()) }
-        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
-        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
+        doAndWait { model.addToNewCollection("Frozen", imagesToAdd()) }
+        doAndWait { model.addToNewCollection("Castles", imagesToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE), "Castles" to listOf(CASTLE_PAGE)), collections())
         assertEquals(setOf(CASTLE, CASTLE_PAGE, "collections.json"), folder.names)
@@ -96,7 +92,7 @@ class CollectionsTest : AppTest() {
         assertEquals(listOf("Cars", "Frozen"), collections().keys.toList())
 
         convert(images.add("olaf.png", redImage()))
-        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(listOf("Frozen", "Cars"), collections().keys.toList())
         assertEquals(listOf(CASTLE_PAGE, OLAF_PAGE), collections()["Frozen"])
@@ -107,7 +103,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         keepIn("Frozen", CASTLE)
         convert(images.add(CASTLE, redImage()))
-        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(listOf(CASTLE_PAGE, "castle-2-coloring-page.png"), collections()["Frozen"])
     }
@@ -119,9 +115,9 @@ class CollectionsTest : AppTest() {
         folder.refusesWrites = true
 
         convert(images.add("olaf.png", redImage()))
-        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
-        assertEquals(R.string.add_failed, model.message)
+        assertEquals(R.string.add_failed, model.message?.text)
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
         assertFalse(OLAF_PAGE in folder.names)
     }
@@ -131,7 +127,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         convert(images.add(CASTLE, redImage()))
 
-        model.addToNewCollection("Frozen", imageToAdd())
+        model.addToNewCollection("Frozen", imagesToAdd())
         model.back()
         waitUntil { !model.busy }
 
@@ -188,7 +184,7 @@ class CollectionsTest : AppTest() {
     fun `removing from a collection leaves the image and the other collections`() {
         useFolder()
         keepIn("Frozen", CASTLE)
-        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
+        doAndWait { model.addToNewCollection("Castles", imagesToAdd()) }
 
         doAndWait { model.removeFromCollection(idOf("Frozen"), setOf(CASTLE_PAGE)) }
 
@@ -220,7 +216,7 @@ class CollectionsTest : AppTest() {
 
         model.openKept(model.contents.image(CASTLE_PAGE)!!.original!!)
         assertEquals(CASTLE, (model.screen as Screen.Kept).name)
-        doAndWait { model.addTo(idOf("Frozen"), imageToAdd()) }
+        doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(listOf(CASTLE_PAGE, CASTLE), collections()["Frozen"])
         model.back()
@@ -238,7 +234,7 @@ class CollectionsTest : AppTest() {
         model.openKept(CASTLE_PAGE)
         waitUntil { model.screen == Screen.Collections }
 
-        assertEquals(R.string.open_failed, model.message)
+        assertEquals(R.string.open_failed, model.message?.text)
     }
 
     @Test
@@ -260,7 +256,7 @@ class CollectionsTest : AppTest() {
         useFolder()
         keepIn("Frozen", CASTLE)
 
-        doAndWait { model.shareKept(CASTLE) }
+        doAndWait { model.shareKept(listOf(CASTLE)) }
 
         val app = ApplicationProvider.getApplicationContext<Application>()
         val shareSheet = shadowOf(app).nextStartedActivity
@@ -275,7 +271,7 @@ class CollectionsTest : AppTest() {
     fun `deleting asks first and says which collections are affected`() {
         useFolder()
         keepIn("Frozen", CASTLE)
-        doAndWait { model.addToNewCollection("Castles", imageToAdd()) }
+        doAndWait { model.addToNewCollection("Castles", imagesToAdd()) }
         doAndWait { model.createCollection("Cars") }
 
         model.askToDelete(setOf(CASTLE_PAGE))
@@ -352,7 +348,7 @@ class CollectionsTest : AppTest() {
         model.askToDelete(setOf(CASTLE_PAGE))
         doAndWait { model.confirmDeletion() }
 
-        assertEquals(R.string.delete_failed, model.message)
+        assertEquals(R.string.delete_failed, model.message?.text)
         assertEquals(mapOf("Frozen" to listOf(CASTLE_PAGE)), collections())
     }
 
@@ -425,7 +421,7 @@ class CollectionsTest : AppTest() {
         folder.looksEmpty = true
         openCollections()
         doAndWait { model.createCollection("Cars") }
-        assertEquals(R.string.change_failed, model.message)
+        assertEquals(R.string.change_failed, model.message?.text)
 
         folder.looksEmpty = false
         refresh()
@@ -446,7 +442,7 @@ class CollectionsTest : AppTest() {
         model.refresh()
         waitUntil { model.screen == Screen.Start }
 
-        assertEquals(R.string.folder_unreachable, model.message)
+        assertEquals(R.string.folder_unreachable, model.message?.text)
         assertFalse(model.folderNeeded)
     }
 
@@ -457,7 +453,7 @@ class CollectionsTest : AppTest() {
         pickFolder()
 
         assertFalse(model.folderNeeded)
-        assertEquals(R.string.folder_unreachable, model.message)
+        assertEquals(R.string.folder_unreachable, model.message?.text)
         assertEquals(Screen.Start, model.screen)
     }
 
@@ -505,7 +501,7 @@ class CollectionsTest : AppTest() {
     fun `a folder picked after Android closed the app is used, and the user is told to start again`() {
         // A new model knows nothing about what the folder was for.
         pickFolder()
-        assertEquals(R.string.folder_picked_late, model.message)
+        assertEquals(R.string.folder_picked_late, model.message?.text)
 
         openCollections()
     }
@@ -653,28 +649,6 @@ class CollectionsTest : AppTest() {
         assertEquals(setOf("collections-damaged.json"), folder.names)
         assertEquals(list, folder.bytes("collections-damaged.json").decodeToString())
     }
-
-    private fun keepIn(newCollection: String, image: String) {
-        convert(images.add(image, redImage()))
-        doAndWait { model.addToNewCollection(newCollection, imageToAdd()) }
-    }
-
-    private fun openCollections() {
-        doAndWait { model.openCollections() }
-        assertEquals(Screen.Collections, model.screen)
-    }
-
-    /** What happens when the user comes back from another app. */
-    private fun refresh() {
-        if (model.screen != Screen.Collections && model.screen !is Screen.Kept) openCollections()
-        val before = model.contents
-        model.refresh()
-        waitUntil { model.contents !== before }
-        letBackgroundWorkFinish()
-    }
-
-    private fun collections() = model.contents.collections.associate { it.name to it.images }
-    private fun idOf(collection: String) = model.contents.collections.first { it.name == collection }.id
 
     /** Each image, and whether it is labeled as an original. */
     private fun allImages() = model.contents.images.associate { it.name to it.isOriginal }

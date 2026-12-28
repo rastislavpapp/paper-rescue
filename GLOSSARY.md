@@ -16,6 +16,11 @@ _Avoid_: Sketch, line art, drawing
 A named, ordered list of images from the image folder, to print whole or in part. An image can be in several.
 _Avoid_: Album, folder, gallery
 
+**Cover**:
+The image shown beside the name of a collection. It is always one from that collection: the one the user set, or else the
+first. An empty collection has none.
+_Avoid_: Thumbnail, icon, title image
+
 **Image**:
 Any drawing, photo or other still graphic the app handles, whether the user brought it in or an activity made it.
 _Avoid_: Picture, photo

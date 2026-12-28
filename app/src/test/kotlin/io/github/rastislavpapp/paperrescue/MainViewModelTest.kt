@@ -39,7 +39,7 @@ class MainViewModelTest : AppTest() {
         model.open(images.addBroken("broken"))
         waitUntil { model.screen == Screen.Start }
 
-        assertEquals(R.string.open_failed, model.message)
+        assertEquals(R.string.open_failed, model.message?.text)
     }
 
     @Test
@@ -87,7 +87,7 @@ class MainViewModelTest : AppTest() {
         model.openSharedImage(null)
 
         assertEquals(Screen.Start, model.screen)
-        assertEquals(R.string.open_failed, model.message)
+        assertEquals(R.string.open_failed, model.message?.text)
         assertFalse(model.openedByShare)
     }
 
@@ -100,7 +100,7 @@ class MainViewModelTest : AppTest() {
         waitUntil { model.folderNeeded }
         pickFolder()
 
-        assertEquals(R.string.saved, model.message)
+        assertEquals(R.string.saved, model.message?.text)
         assertEquals(setOf("castle.png", "castle-coloring-page.png", "collections.json"), folder.names)
         assertArrayEquals(images.bytes(castle), folder.bytes("castle.png"))
     }
@@ -136,7 +136,7 @@ class MainViewModelTest : AppTest() {
         assertEquals("castle-coloring-page.png", model.keptAs(result))
         assertSame(coloringPage.image, imageOnScreen)
         assertEquals(setOf("castle.png", "castle-coloring-page.png", "collections.json"), folder.names)
-        assertEquals(R.string.saved, model.message)
+        assertEquals(R.string.saved, model.message?.text)
     }
 
     @Test
@@ -146,12 +146,12 @@ class MainViewModelTest : AppTest() {
 
         folder.failsToRenameTo = "castle-coloring-page.png"
         doAndWait { model.save(newColoringPage()) }
-        assertEquals(R.string.save_failed, model.message)
+        assertEquals(R.string.save_failed, model.message?.text)
         assertEquals(emptySet<String>(), folder.names)
 
         folder.failsToRenameTo = null
         doAndWait { model.save(newColoringPage()) }
-        assertEquals(R.string.saved, model.message)
+        assertEquals(R.string.saved, model.message?.text)
     }
 
     @Test

@@ -35,14 +35,16 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.print.PrintHelper
+import io.github.rastislavpapp.paperrescue.ui.Action
 import io.github.rastislavpapp.paperrescue.ui.AllImagesScreen
 import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
 import io.github.rastislavpapp.paperrescue.ui.CollectionScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionsScreen
 import io.github.rastislavpapp.paperrescue.ui.DeleteImagesDialog
-import io.github.rastislavpapp.paperrescue.ui.ImageAction
 import io.github.rastislavpapp.paperrescue.ui.ImageScreen
 import io.github.rastislavpapp.paperrescue.ui.PaperRescueTheme
+import io.github.rastislavpapp.paperrescue.ui.PickImagesScreen
+import io.github.rastislavpapp.paperrescue.ui.Selecting
 import io.github.rastislavpapp.paperrescue.ui.StartScreen
 import java.io.File
 
@@ -88,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 val message = model.message
                 LaunchedEffect(message) {
                     if (message != null) {
-                        snackbars.showSnackbar(getString(message))
+                        snackbars.showSnackbar(message.inLanguageOf(this@MainActivity))
                         model.messageShown()
                     }
                 }
@@ -109,7 +111,12 @@ class MainActivity : ComponentActivity() {
                 )
 
                 model.deletion?.let {
-                    DeleteImagesDialog(it, onDelete = model::confirmDeletion, onCancel = model::cancelDeletion)
+                    DeleteImagesDialog(
+                        it,
+                        onDeleteOriginals = model::includeOriginals,
+                        onDelete = model::confirmDeletion,
+                        onCancel = model::cancelDeletion
+                    )
                 }
             }
         }
@@ -136,7 +143,7 @@ class MainActivity : ComponentActivity() {
                 val preparation = preparationOf(screen)
                 val image = preparation.image
                 val keptAs = model.keptAs(screen)
-                val coloringPage = image?.let { ImageToAdd.NewColoringPage(screen, it) }
+                val coloringPage = image?.let { ImagesToAdd.NewColoringPage(screen, it) }
                 ImageScreen(
                     title = keptAs ?: getString(R.string.coloring_page),
                     image = image,
@@ -149,7 +156,7 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back,
                     progress = preparation.progress
                 )
-                CollectionChoice(keptAs?.let(ImageToAdd::InFolder) ?: coloringPage)
+                CollectionChoice(keptAs?.let { ImagesToAdd.InFolder(listOf(it)) } ?: coloringPage)
             }
 
             Screen.Collections -> CollectionsScreen(
@@ -162,13 +169,30 @@ class MainActivity : ComponentActivity() {
                 onCreate = model::createCollection
             )
 
-            Screen.AllImages -> AllImagesScreen(
+            Screen.AllImages -> {
+                AllImagesScreen(
+                    images = model.contents.images,
+                    selecting = selectingOn(screen),
+                    busy = model.busy,
+                    snackbars = snackbars,
+                    onBack = ::back,
+                    onOpen = model::openKept,
+                    onAddToCollection = model::chooseCollection,
+                    onShare = { model.shareKept(model.selected) },
+                    onDeleteImages = { model.askToDelete(model.selected.toSet()) }
+                )
+                CollectionChoice(selectedImages())
+            }
+
+            is Screen.Picking -> PickImagesScreen(
                 images = model.contents.images,
+                inCollection = model.contents.collection(screen.collection)?.images.orEmpty().toSet(),
+                picked = model.selectionOn(screen).orEmpty(),
                 busy = model.busy,
                 snackbars = snackbars,
-                onBack = ::back,
-                onOpen = model::openKept,
-                onDelete = model::askToDelete
+                onToggle = model::toggle,
+                onAdd = { model.addTo(screen.collection, ImagesToAdd.InFolder(model.selected)) },
+                onBack = ::back
             )
 
             // Null for a moment when the collection was just deleted.
@@ -176,14 +200,22 @@ class MainActivity : ComponentActivity() {
                 CollectionScreen(
                     collection = collection,
                     images = model.contents.imagesIn(collection),
+                    selecting = selectingOn(screen),
                     busy = model.busy,
                     snackbars = snackbars,
                     onBack = ::back,
                     onOpen = model::openKept,
-                    onRemove = { model.removeFromCollection(collection.id, it) },
+                    onAddImages = { model.pickImagesFor(collection.id) },
+                    onAddToCollection = model::chooseCollection,
+                    onShare = { model.shareKept(model.selected) },
+                    onRemove = { model.removeFromCollection(collection.id, model.selected.toSet()) },
+                    onMove = model::chooseCollectionToMoveTo,
+                    onSetCover = { model.selected.singleOrNull()?.let { model.setCover(collection.id, it) } },
+                    onDeleteImages = { model.askToDelete(model.selected.toSet()) },
                     onRename = { model.renameCollection(collection.id, it) },
                     onDelete = { model.deleteCollection(collection.id) }
                 )
+                CollectionChoice(selectedImages())
             }
 
             is Screen.Kept -> {
@@ -193,31 +225,52 @@ class MainActivity : ComponentActivity() {
                     image = image,
                     actions = keptImageActions(screen.name, image),
                     snackbars = snackbars,
-                    onBack = ::back
+                    onBack = ::back,
+                    menu = keptImageMenu(screen.name)
                 )
-                CollectionChoice(ImageToAdd.InFolder(screen.name))
+                CollectionChoice(ImagesToAdd.InFolder(listOf(screen.name)))
             }
         }
     }
 
-    /** Asks for a collection for [image], null while there is none to add yet. */
+    private fun selectingOn(screen: Screen) = Selecting(
+        selected = model.selectionOn(screen),
+        onStart = model::startSelecting,
+        onToggle = model::toggle,
+        onSelectAll = model::selectAll,
+        onEnd = model::endSelection
+    )
+
+    /** The selected images, to add to a collection or to move there, whichever the user is choosing one for. */
+    private fun selectedImages() = ImagesToAdd.InFolder(
+        model.selected,
+        movedFrom = if (model.choosing == Choosing.TO_MOVE) model.collectionOnScreen?.id else null
+    )
+
+    /** Asks for a collection for [images], null while there is none to add yet. */
     @Composable
-    private fun CollectionChoice(image: ImageToAdd?) {
-        if (!model.choosingCollection || image == null) return
+    private fun CollectionChoice(images: ImagesToAdd?) {
+        val choosing = model.choosing
+        if (choosing == null || images == null) return
         ChooseCollectionDialog(
-            collections = model.contents.collections,
-            onChoose = { model.addTo(it, image) },
-            onNew = { model.addToNewCollection(it, image) },
+            title = when (choosing) {
+                Choosing.TO_ADD -> R.string.add_to_collection
+                Choosing.TO_MOVE -> R.string.move_to_collection
+            },
+            contents = model.contents,
+            collections = model.offeredCollections,
+            onChoose = { model.addTo(it, images) },
+            onNew = { model.addToNewCollection(it, images) },
             onCancel = model::cancelChoosing
         )
     }
 
     /** Keeping the coloring page turns these into [keptImageActions]. */
-    private fun resultActions(coloringPage: ImageToAdd.NewColoringPage) = listOf(
-        ImageAction(R.string.print) { print(coloringPage.image, getString(R.string.coloring_page)) },
-        ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
-        ImageAction(R.string.save, !model.busy) { model.save(coloringPage) },
-        ImageAction(R.string.share, !model.busy) { model.share(coloringPage.image) }
+    private fun resultActions(coloringPage: ImagesToAdd.NewColoringPage) = listOf(
+        Action(R.string.print) { print(coloringPage.image, getString(R.string.coloring_page)) },
+        Action(R.string.add_to_collection, enabled = !model.busy, onClick = model::chooseCollection),
+        Action(R.string.save, enabled = !model.busy) { model.save(coloringPage) },
+        Action(R.string.share, enabled = !model.busy) { model.share(coloringPage.image) }
     )
 
     /** The view model that prepares the image [screen] shows. It lives as long as the screen. */
@@ -225,15 +278,28 @@ class MainActivity : ComponentActivity() {
     private fun preparationOf(screen: Screen): ImageViewModel = viewModel(factory = model.imageFactory(screen))
 
     /** No Save, as the image [name] is in the folder already. */
-    private fun keptImageActions(name: String, image: Bitmap?): List<ImageAction> {
+    private fun keptImageActions(name: String, image: Bitmap?): List<Action> {
         if (image == null) return emptyList()
         val original = model.contents.image(name)?.original
         return listOfNotNull(
-            ImageAction(R.string.print) { print(image, name) },
-            ImageAction(R.string.add_to_collection, !model.busy, model::chooseCollection),
-            ImageAction(R.string.share, !model.busy) { model.shareKept(name) },
-            original?.let { ImageAction(R.string.show_original) { model.openKept(it) } }
+            Action(R.string.print) { print(image, name) },
+            Action(R.string.add_to_collection, enabled = !model.busy, onClick = model::chooseCollection),
+            Action(R.string.share, enabled = !model.busy) { model.shareKept(listOf(name)) },
+            original?.let { Action(R.string.show_original) { model.openKept(it) } }
         )
+    }
+
+    /** What else to do with the image [name] on screen. It depends on whether it was opened from a collection. */
+    private fun keptImageMenu(name: String): List<Action> {
+        val collection = model.collectionOnScreen
+        val enabled = !model.busy
+        val inCollection = if (collection == null) emptyList() else listOf(
+            Action(R.string.remove_from_collection, enabled = enabled) {
+                model.removeFromCollection(collection.id, setOf(name))
+            },
+            Action(R.string.set_as_cover, enabled = enabled) { model.setCover(collection.id, name) }
+        )
+        return inCollection + Action(R.string.delete_from_phone, enabled = enabled) { model.askToDelete(setOf(name)) }
     }
 
     /** Suggests a folder of its own under Pictures. The user can pick any other. */

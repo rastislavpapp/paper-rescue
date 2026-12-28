@@ -8,6 +8,7 @@
 package io.github.rastislavpapp.paperrescue.imagefolder
 
 import kotlinx.serialization.Required
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -17,12 +18,28 @@ private const val VERSION = 1
 private val JSON = Json {
     prettyPrint = true
     encodeDefaults = true
+    // Leaves out the cover while the user has not set one.
+    explicitNulls = false
     ignoreUnknownKeys = true
 }
 
-/** A collection. Names can repeat, so [id] tells collections apart. [images] are file names, in the order added. */
+/**
+ * A collection. Names can repeat, so [id] tells collections apart. [images] are file names, in the order added.
+ *
+ * [chosenCover] is the one of [images] that the user set as the cover, or null if the user set none.
+ * [FolderContents.coverOf] says which cover to show.
+ */
 @Serializable
-data class ImageCollection(val id: String, val name: String, val images: List<String>)
+data class ImageCollection(
+    val id: String,
+    val name: String,
+    val images: List<String>,
+    @SerialName("cover") val chosenCover: String? = null
+) {
+    /** The same collection with other images. It forgets a chosen cover that is not among them. */
+    internal fun withImages(images: List<String>) =
+        copy(images = images, chosenCover = chosenCover?.takeIf(images::contains))
+}
 
 /**
  * What the app remembers about the images in the image folder: the collections they are in, and which image is the
@@ -44,7 +61,7 @@ internal data class CollectionList(
         val (paired, unpaired) = originals.entries.partition { it.key in existing }
         return copy(
             originals = paired.filter { it.value in existing }.associate { it.toPair() },
-            collections = collections.map { it.copy(images = it.images.filter(existing::contains)) },
+            collections = collections.map { it.withImages(it.images.filter(existing::contains)) },
             pastOriginals = (pastOriginals + unpaired.map { it.value }).filter(existing::contains).toSet()
         )
     }
