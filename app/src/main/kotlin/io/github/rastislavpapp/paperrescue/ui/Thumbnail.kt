@@ -52,7 +52,7 @@ fun Thumbnail(image: KeptImage, description: String?, modifier: Modifier) {
             Image(loaded.bitmap, description, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
         } else if (loaded is Small.Broken) {
             Icon(
-                painterResource(R.drawable.ic_placeholder), description, Modifier.size(44.dp),
+                painterResource(R.drawable.ic_broken_image), description, Modifier.size(44.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
