@@ -88,6 +88,77 @@ class ColoringPageTest {
     }
 
     @Test
+    fun `a pupil that runs into a dark lid becomes solid like the other one`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(310f, 350f, 14f, fill(Color.BLACK))
+                drawCircle(390f, 350f, 14f, fill(Color.BLACK))
+                drawRect(365f, 334f, 425f, 342f, fill(Color.BLACK))
+            }
+        )
+
+        assertTrue(page.isSolidAt(310, 350))
+        assertTrue(page.isSolidAt(390, 350))
+    }
+
+    @Test
+    fun `a pupil with a highlight at its rim becomes solid, but not the highlight`() {
+        val page = toColoringPage(
+            image(Color.rgb(90, 150, 200)) {
+                drawCircle(350f, 350f, 16f, fill(Color.rgb(20, 20, 20)))
+                drawCircle(358f, 342f, 6f, fill(Color.WHITE))
+            }
+        )
+
+        assertTrue(page.isSolidAt(345, 355))
+        assertEquals(Color.WHITE, page[3 * 358, 3 * 342])
+    }
+
+    @Test
+    fun `two dark areas with a light gap from below, such as trousers, do not become solid`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawRoundRect(330f, 330f, 370f, 372f, 8f, 8f, fill(Color.rgb(20, 20, 20)))
+                drawRect(348f, 345f, 352f, 372f, fill(Color.WHITE))
+            }
+        )
+
+        assertTrue(!page.isSolidAt(339, 350))
+        assertTrue(!page.isSolidAt(361, 350))
+    }
+
+    @Test
+    fun `a spot too pale for a pupil becomes solid only if there are two alike`() {
+        val pale = fill(Color.rgb(34, 34, 34))
+        val one = toColoringPage(image(Color.WHITE) { drawCircle(310f, 350f, 14f, pale) })
+        val two = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(310f, 350f, 14f, pale)
+                drawCircle(390f, 350f, 14f, pale)
+            }
+        )
+
+        assertTrue(!one.isSolidAt(310, 350))
+        assertTrue(two.isSolidAt(310, 350))
+        assertTrue(two.isSolidAt(390, 350))
+    }
+
+    @Test
+    fun `a dark spot beside two pupils, such as an ear, does not become solid with them`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(310f, 350f, 14f, fill(Color.BLACK))
+                drawCircle(370f, 350f, 14f, fill(Color.BLACK))
+                drawCircle(430f, 350f, 14f, fill(Color.rgb(45, 45, 45)))
+            }
+        )
+
+        assertTrue(page.isSolidAt(310, 350))
+        assertTrue(page.isSolidAt(370, 350))
+        assertTrue(!page.isSolidAt(430, 350))
+    }
+
+    @Test
     fun `a dark area without light around it, such as a fold in dark clothes, does not become solid`() {
         val page = toColoringPage(image(Color.rgb(70, 60, 60)) { drawCircle(350f, 350f, 15f, fill(Color.rgb(15, 15, 15))) })
 
@@ -224,6 +295,10 @@ class ColoringPageTest {
     /** How many separate lines there are from left to right, halfway down. */
     private fun Bitmap.linesAcrossMiddle(): Int =
         (1 until width).count { isDark(it, height / 2) && !isDark(it - 1, height / 2) }
+
+    /** Whether the page is black around a point of the original, which is a third of its size. */
+    private fun Bitmap.isSolidAt(x: Int, y: Int): Boolean =
+        (-3..3).all { dy -> (-3..3).all { dx -> this[3 * x + dx, 3 * y + dy] == Color.BLACK } }
 
     private fun Bitmap.darkestAcrossMiddle(): Int = (0 until width).minOf { Color.red(this[it, height / 2]) }
 

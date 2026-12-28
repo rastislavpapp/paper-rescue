@@ -7,6 +7,7 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -33,26 +34,72 @@ internal class Mask(val width: Int, val height: Int, private val marks: BooleanA
 
     /** Marks everything up to about [radius] pixels away too. */
     fun grown(radius: Int): Mask {
-        val grown = copy()
+        val grown = marks.copyOf()
+        // How far the circle around a pixel reaches to each side, in each row above or below the pixel.
+        val sideways = IntArray(radius + 1) { dy ->
+            (radius downTo 0).first { dx -> dx * dx + dy * dy <= radius * radius + radius }
+        }
         for (y in 0 until height) for (x in 0 until width) {
-            val i = y * width + x
-            if (!marks[i] || isSurrounded(x, y)) continue
+            if (!marks[y * width + x] || isSurrounded(x, y)) continue
             for (yy in max(0, y - radius)..min(height - 1, y + radius)) {
-                for (xx in max(0, x - radius)..min(width - 1, x + radius)) {
-                    val dx = xx - x
-                    val dy = yy - y
-                    if (dx * dx + dy * dy <= radius * radius + radius) grown[yy * width + xx] = true
-                }
+                val reach = sideways[abs(yy - y)]
+                grown.fill(true, yy * width + max(0, x - reach), yy * width + min(width - 1, x + reach) + 1)
             }
         }
-        return grown
+        return Mask(width, height, grown)
     }
 
     /** Closes gaps narrower than about twice the [radius]. */
     fun withGapsClosed(radius: Int): Mask = grown(radius).inverted().grown(radius).inverted()
 
-    /** Marks enclosed empty spots of fewer than [smallerThan] pixels. */
-    fun withHolesFilled(smallerThan: Int): Mask = inverted().keepBlobs { it.size >= smallerThan }.inverted()
+    /**
+     * Marks enclosed empty spots of fewer than [smallerThan] pixels.
+     *
+     * Follows an empty spot only until it is that large. Anything empty that touches it later belongs to it too. Most of
+     * an image is one large empty spot, and following it to the end would take much longer.
+     */
+    fun withHolesFilled(smallerThan: Int): Mask {
+        val filled = copy()
+        val open = Mask(width, height)
+        val reached = IntArray(max(smallerThan, 0) + 9)
+        for (start in marks.indices) {
+            if (filled[start] || open[start]) continue
+            var size = 0
+            var done = 0
+            reached[size++] = start
+            filled[start] = true
+            var isOpen = size >= smallerThan
+            while (done < size && !isOpen) {
+                forEachNeighbor(reached[done++]) { near ->
+                    if (open[near]) isOpen = true
+                    if (!open[near] && !filled[near]) {
+                        filled[near] = true
+                        reached[size++] = near
+                    }
+                }
+                if (size >= smallerThan) isOpen = true
+            }
+            if (isOpen) {
+                for (k in 0 until size) {
+                    filled[reached[k]] = false
+                    open[reached[k]] = true
+                }
+            }
+        }
+        return filled
+    }
+
+    /** Those that touch only at a corner too. */
+    private inline fun forEachNeighbor(i: Int, action: (Int) -> Unit) {
+        val x = i % width
+        val y = i / width
+        for (yy in max(0, y - 1)..min(height - 1, y + 1)) {
+            for (xx in max(0, x - 1)..min(width - 1, x + 1)) {
+                val near = yy * width + xx
+                if (near != i) action(near)
+            }
+        }
+    }
 
     /** Roughly how far each marked pixel is from the nearest empty one. */
     fun depth(): FloatArray {
