@@ -79,14 +79,15 @@ internal fun inkOf(image: ColorImage, progress: ConversionProgress): Layer {
     val outlines = drawnOutlines(image, progress)
     progress.onRound(ConversionStep.SOLID_AREAS, 1)
     val solid = solidAreas(image)
-    val lines = linesBeside(outlines, solid.grown(4), image, progress)
-    val ink = if (outlines.any) drawnWithOnePen(lines, outlines) else lines
+    val drawn = linesBeside(outlines, solid.grown(4), image, progress)
+    val ink = if (outlines.any) drawnWithOnePen(drawn.lines, outlines) else drawn.lines
     Layer(width, height) { if (solid[it]) 1f else 0f }.forEachBlurredRow(1.2) { y, soft ->
         for (x in 0 until width) {
             val i = y * width + x
             ink[i] = max(ink[i], soft[x])
         }
     }
+    drawn.shading.putUnder(ink)
     return ink
 }
 
@@ -103,19 +104,23 @@ private fun drawnWithOnePen(lines: Layer, outlines: DrawnOutlines): Layer {
     return lines
 }
 
+/** The [lines] of a page, and the [shading] to put under them once they are finished. */
+private class ShadedLines(val lines: Layer, val shading: Shading)
+
 /** The lines where [darknessOf] is high enough, except along the [outlines], unless a solid area is there. */
 private fun linesBeside(
     outlines: DrawnOutlines,
     inOrBesideSolid: Mask,
     image: ColorImage,
     progress: ConversionProgress
-): Layer {
+): ShadedLines {
     val measured = darknessOf(image, progress)
     progress.onRound(ConversionStep.LINES, 1)
     val besideOutline = outlines.near(image.width, image.height)
     measured.dark.change { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
     val aroundOutline = outlines.around(image.width, image.height)
-    return linesFrom(measured).withoutPiecesWithin(aroundOutline and inOrBesideSolid.inverted())
+    val lines = linesFrom(measured).withoutPiecesWithin(aroundOutline and inOrBesideSolid.inverted())
+    return ShadedLines(lines, measured.shading)
 }
 
 private fun Layer.withoutPiecesWithin(area: Mask): Layer {

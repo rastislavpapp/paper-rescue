@@ -18,7 +18,8 @@ import kotlin.math.roundToInt
  * Turns an image into a coloring page in the way photo apps make a photo look like a pencil drawing.
  *
  * It compares each pixel with the ones around it. Where a pixel is clearly darker than they are, the page gets a black
- * or gray pixel, and elsewhere it stays white. That draws the outlines and leaves the areas between them empty.
+ * or gray pixel, and elsewhere it stays white or nearly white. That draws the outlines and leaves room for coloring
+ * between them.
  *
  * Done only like that, a page would be full of specks and of texture, such as the threads of a cloth. So [inkOf], which
  * decides how dark each pixel of the page becomes, also removes those.

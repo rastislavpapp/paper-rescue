@@ -10,7 +10,7 @@ package io.github.rastislavpapp.paperrescue.coloringpage
 /**
  * Turns an image into a coloring page: black and gray lines on white, to be printed and colored by hand.
  *
- * Lines appear along drawn outlines, and where a darker color meets a lighter one. Large areas stay white, even dark
+ * Lines appear along drawn outlines, and where a darker color meets a lighter one. Large areas stay light, even dark
  * ones, to leave room for coloring. Only very small ones, such as a pupil, may be filled in.
  *
  * Get a converter from [ColoringPageConverterFactory]. The same converter can be used for any number of images.

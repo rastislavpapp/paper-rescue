@@ -81,8 +81,14 @@ private const val STEADY = 0.95f
 private const val STEADY_GAIN = 2f
 private const val VISIBLE = 4f
 
-/** How [dark] each pixel is compared with what lies around it, and how [calm] it is there. */
-internal class Darkness(val dark: Layer, val calm: Calmness)
+/**
+ * How [dark] each pixel is compared with what lies around it, and how [calm] it is there. The [shading] is made from
+ * the darkness before lines in a crowd are weakened, so it still shows textures that the lines leave out.
+ */
+internal class Darkness(val dark: Layer, val calm: Calmness, val shading: Shading)
+
+/** The same before the lines are evened out, so it is too early for shading. */
+private class RawDarkness(val dark: Layer, val calm: Calmness)
 
 /** How calm it is around each pixel, from 0 for busy to 1. */
 internal class Calmness(private val unevenShare: Enlarged) {
@@ -107,11 +113,12 @@ internal fun darknessOf(image: ColorImage, progress: ConversionProgress): Darkne
     val even = measured.dark.averagedAlongLines(slopes, measured.calm, rounds)
     progress.onPreview(previewOf(even))
     progress.onRound(ConversionStep.TEXTURE, 1)
-    return Darkness(even.weakerInCrowds(), measured.calm)
+    val shading = shadingOf(even)
+    return Darkness(even.weakerInCrowds(), measured.calm, shading)
 }
 
 /** Also collects the [slopes] on the way. */
-private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes, progress: ConversionProgress): Darkness {
+private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes, progress: ConversionProgress): RawDarkness {
     val width = image.width
     val height = image.height
     val fine = Layer(width, height, FloatArray(width * height))
@@ -140,7 +147,7 @@ private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes, progress
         val need = (2 - 2 * clearest[it] / CLEAR).coerceIn(0f, 1f)
         max(fine[it], coarse[it] * need)
     }
-    return Darkness(fine, calm)
+    return RawDarkness(fine, calm)
 }
 
 /** Lines close together, such as threads or leaves, weaken each other. One that is alone stays as it is. */

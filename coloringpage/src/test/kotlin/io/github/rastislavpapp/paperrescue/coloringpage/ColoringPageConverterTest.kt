@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 class ColoringPageConverterTest {
     private val converter = ColoringPageConverterFactory.create()
@@ -45,6 +46,35 @@ class ColoringPageConverterTest {
         converter.convert(image, width, 20)
 
         assertArrayEquals(copy, image)
+    }
+
+    @Test
+    fun `texture gets shading, pale enough to be colored over, and a plain area stays white`() {
+        val height = 300
+        // Grain on the left, a plain dark color on the right.
+        val image = IntArray(width * height) { i ->
+            val gray = if (i % width < width / 2 && (i * 7919L % 104729) % 2 == 0L) 160 else 100
+            0xff shl 24 or (gray shl 16) or (gray shl 8) or gray
+        }
+
+        val page = converter.convert(image, width, height)
+
+        fun grays(columns: IntRange) = (100 until 200).flatMap { y -> columns.map { x -> page[y * width + x] and 0xff } }
+        val shaded = grays(200..800).filter { it > LIGHTEST_INK }
+        assertTrue(shaded.average() < 250)
+        assertTrue(shaded.min() >= 230)
+        assertTrue(grays(1300..1900).all { it == 255 })
+    }
+
+    @Test
+    fun `faint noise in a plain area leaves the page white`() {
+        val height = 300
+        val random = Random(1)
+        val image = IntArray(width * height) { 0xff shl 24 or (120 + random.nextInt(-2, 3)) * 0x010101 }
+
+        val page = converter.convert(image, width, height)
+
+        assertTrue(page.all { it == WHITE })
     }
 
     @Test
