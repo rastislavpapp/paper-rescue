@@ -145,8 +145,10 @@ class PrintingTest : AppTest() {
         model.openCollection("Frozen")
 
         doAndWait {
-            model.printCollection("Frozen")
-            model.back()
+            folder.withoutAnswering {
+                model.printCollection("Frozen")
+                model.back()
+            }
         }
 
         assertNull(model.documentToPrint)
