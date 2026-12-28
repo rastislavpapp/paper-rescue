@@ -2,4 +2,6 @@
 <resources>
     <!-- Same as the background in Theme.kt, so opening the app does not flash. -->
     <color name="background">#121212</color>
+    <!-- The paper behind the drawing of the app icon. -->
+    <color name="icon_background">#FAF7F0</color>
 </resources>
