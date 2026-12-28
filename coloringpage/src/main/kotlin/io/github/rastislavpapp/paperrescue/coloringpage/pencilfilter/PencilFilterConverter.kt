@@ -8,7 +8,9 @@
 package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
 import io.github.rastislavpapp.paperrescue.coloringpage.ColoringPageConverter
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionProgress
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
+import io.github.rastislavpapp.paperrescue.coloringpage.raster.Gray
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -29,14 +31,11 @@ internal class PencilFilterConverter : ColoringPageConverter {
      */
     override val longSide: Int = 2100
 
-    override fun convert(pixels: IntArray, width: Int, height: Int): IntArray {
+    override fun convert(pixels: IntArray, width: Int, height: Int, progress: ConversionProgress): IntArray {
         require(max(width, height) == longSide) { "The longer side is not $longSide pixels: $width x $height" }
         require(pixels.size == width * height) { "${pixels.size} pixels are not $width x $height" }
 
-        val ink = inkOf(ColorImage(pixels, width, height))
-        return IntArray(pixels.size) {
-            val gray = (255 * (1 - ink[it])).roundToInt()
-            0xff shl 24 or (gray shl 16) or (gray shl 8) or gray
-        }
+        val ink = inkOf(ColorImage(pixels, width, height), progress)
+        return IntArray(pixels.size) { Gray.of((255 * (1 - ink[it])).roundToInt()) }
     }
 }

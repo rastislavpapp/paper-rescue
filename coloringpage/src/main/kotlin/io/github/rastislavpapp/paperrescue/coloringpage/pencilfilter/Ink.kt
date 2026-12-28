@@ -7,6 +7,8 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionProgress
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionStep
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Blob
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
@@ -25,7 +27,7 @@ private const val BESIDE = 3
 private const val FADE = 0.5f
 
 /** A line this dark is fully black. Fainter ones are gray, down to [LIGHTEST] at the limit, so that they stand back. */
-private const val BLACK = 8f
+internal const val FULLY_BLACK = 8f
 private const val LIGHTEST = 0.4f
 
 /**
@@ -61,12 +63,13 @@ private const val CLEARLY_STRONG = 10f
  * Two things are drawn in another way. An outline that somebody drew with a broad pen would get a line on each side,
  * so it gets one along its middle ([drawnOutlines]). Pupils and noses are filled in ([solidAreas]).
  */
-internal fun inkOf(image: ColorImage): Layer {
+internal fun inkOf(image: ColorImage, progress: ConversionProgress): Layer {
     val width = image.width
     val height = image.height
-    val outlines = drawnOutlines(image)
+    val outlines = drawnOutlines(image, progress)
+    progress.onRound(ConversionStep.SOLID_AREAS, 1)
     val solid = solidAreas(image)
-    val ink = linesBeside(outlines, solid.grown(4), image)
+    val ink = linesBeside(outlines, solid.grown(4), image, progress)
     val middles = outlines.middles(ink)
     Layer(width, height) { if (solid[it]) 1f else 0f }.forEachBlurredRow(1.2) { y, soft ->
         for (x in 0 until width) {
@@ -78,8 +81,14 @@ internal fun inkOf(image: ColorImage): Layer {
 }
 
 /** The lines where [darknessOf] is high enough, except along the [outlines], unless a solid area is there. */
-private fun linesBeside(outlines: DrawnOutlines, inOrBesideSolid: Mask, image: ColorImage): Layer {
-    val measured = darknessOf(image)
+private fun linesBeside(
+    outlines: DrawnOutlines,
+    inOrBesideSolid: Mask,
+    image: ColorImage,
+    progress: ConversionProgress
+): Layer {
+    val measured = darknessOf(image, progress)
+    progress.onRound(ConversionStep.LINES, 1)
     val besideOutline = outlines.near(image.width, image.height)
     measured.dark.change { if (besideOutline[it] && !inOrBesideSolid[it]) 0f else measured.dark[it] }
     val aroundOutline = outlines.around(image.width, image.height)
@@ -115,7 +124,7 @@ private fun darkEnough(darkness: Layer): Layer {
 }
 
 private fun shade(darkness: Float): Float =
-    LIGHTEST + (1 - LIGHTEST) * ((darkness - DARK_ENOUGH) / (BLACK - DARK_ENOUGH)).coerceIn(0f, 1f)
+    LIGHTEST + (1 - LIGHTEST) * ((darkness - DARK_ENOUGH) / (FULLY_BLACK - DARK_ENOUGH)).coerceIn(0f, 1f)
 
 private fun isLine(piece: Blob, ink: Layer, darkness: Darkness): Boolean {
     var amount = 0f

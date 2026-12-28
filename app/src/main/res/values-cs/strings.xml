@@ -3,6 +3,16 @@
     <string name="coloring_page">Omalovánka</string>
     <string name="coloring_page_description">Z obrázku udělá obrysy k vytištění a vybarvení.</string>
 
+    <string name="step_opening">Otevření obrázku</string>
+    <string name="step_drawn_outlines">Hledání nakreslených obrysů</string>
+    <string name="step_solid_areas">Hledání zorniček a nosů</string>
+    <string name="step_surroundings">Porovnávání barev s okolím</string>
+    <string name="step_smoothing">Vyhlazování čar</string>
+    <string name="step_texture">Zeslabování textury</string>
+    <string name="step_lines">Kreslení čar</string>
+    <string name="step_round">%1$s (%2$d z %3$d)</string>
+    <string name="step_done">Hotovo</string>
+
     <string name="print">Vytisknout</string>
     <string name="save">Uložit</string>
     <string name="share">Sdílet</string>

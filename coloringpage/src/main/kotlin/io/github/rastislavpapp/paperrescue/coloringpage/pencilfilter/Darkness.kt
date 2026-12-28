@@ -7,6 +7,8 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionProgress
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionStep
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.BellCurve
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Directions
@@ -98,20 +100,25 @@ internal class Calmness(private val unevenShare: Enlarged) {
  * Each layer is several megabytes, and an app gets little memory. So the steps are functions of their own: what one of
  * them no longer needs is gone before the next begins.
  */
-internal fun darknessOf(image: ColorImage): Darkness {
+internal fun darknessOf(image: ColorImage, progress: ConversionProgress): Darkness {
     val slopes = Slopes(image.width, image.height)
-    val measured = comparedWithSurroundings(image, slopes)
-    return Darkness(measured.dark.averagedAlongLines(slopes, measured.calm).weakerInCrowds(), measured.calm)
+    val measured = comparedWithSurroundings(image, slopes, progress)
+    val rounds = RowRounds(ConversionStep.SMOOTHING, image.height, progress)
+    val even = measured.dark.averagedAlongLines(slopes, measured.calm, rounds)
+    progress.onPreview(previewOf(even))
+    progress.onRound(ConversionStep.TEXTURE, 1)
+    return Darkness(even.weakerInCrowds(), measured.calm)
 }
 
 /** Also collects the [slopes] on the way. */
-private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes): Darkness {
+private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes, progress: ConversionProgress): Darkness {
     val width = image.width
     val height = image.height
     val fine = Layer(width, height, FloatArray(width * height))
     val coarse = Layer(width, height, FloatArray(width * height))
     val tones = FloatArray(256) { (255 * (it / 255.0).pow(TONE)).toFloat() }
-    for (shift in listOf(16, 8, 0)) {
+    listOf(16, 8, 0).forEachIndexed { index, shift ->
+        progress.onRound(ConversionStep.SURROUNDINGS, index + 1)
         val color = Layer(width, height) { tones[image[it] shr shift and 0xff] }
         color.blur(FINEST)
         color.addDarkness(FINEST, fine)
@@ -123,6 +130,7 @@ private fun comparedWithSurroundings(image: ColorImage, slopes: Slopes): Darknes
         color.addDarkness(FINE, fine)
         color.blur(sqrt(COARSE * COARSE - FINE * FINE))
         color.addDarkness(COARSE, coarse)
+        progress.onPreview(previewOf(fine))
     }
 
     val calm = calmness(fine)
@@ -152,23 +160,28 @@ private fun calmness(fine: Layer) =
  * Averages a short way along the line, and where its direction is steady also a long way.
  * The long way only adds: small lines, such as a lip, are too short for it and would fade.
  */
-private fun Layer.averagedAlongLines(slopes: Slopes, calm: Calmness): Layer {
+private fun Layer.averagedAlongLines(slopes: Slopes, calm: Calmness, rounds: RowRounds): Layer {
     val directions = slopes.directions(DIRECTION_BLUR)
     val steadyDirections = slopes.directions(STEADY_DIRECTION_BLUR)
     val steadiness = slopes.steadiness(STEADINESS_BLUR)
     val shortWay = BellCurve.weights(ALONG_LINE, reach = ceil(2 * ALONG_LINE).toInt())
     val longWay = BellCurve.weights(ALONG_STEADY_LINE, reach = ceil(2 * ALONG_STEADY_LINE).toInt())
-    return Layer(width, height) {
-        val short = averageAlong(directions, it, shortWay)
-        val share = ((steadiness[it] - UNSTEADY) / (STEADY - UNSTEADY)).coerceIn(0f, 1f)
-        // The long way takes most of the time, and most pixels do not need it.
-        if (share == 0f) {
-            short
-        } else {
-            val even = short + share * max(0f, averageAlong(steadyDirections, it, longWay) - short)
-            max(even, min(even * (1 + (STEADY_GAIN - 1) * share * calm[it]), VISIBLE))
+    val even = Layer(width, height, FloatArray(width * height))
+    forEachRow(height) { y ->
+        for (i in y * width until (y + 1) * width) {
+            val short = averageAlong(directions, i, shortWay)
+            val share = ((steadiness[i] - UNSTEADY) / (STEADY - UNSTEADY)).coerceIn(0f, 1f)
+            // The long way takes most of the time, and most pixels do not need it.
+            even[i] = if (share == 0f) {
+                short
+            } else {
+                val both = short + share * max(0f, averageAlong(steadyDirections, i, longWay) - short)
+                max(both, min(both * (1 + (STEADY_GAIN - 1) * share * calm[i]), VISIBLE))
+            }
         }
+        rounds.rowDone()
     }
+    return even
 }
 
 /** Raises [darkness] to how much darker this layer, blurred by [blur] already, is than its surroundings. */

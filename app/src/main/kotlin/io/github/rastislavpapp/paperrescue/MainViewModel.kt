@@ -25,6 +25,7 @@ import io.github.rastislavpapp.paperrescue.common.ImageExporter
 import io.github.rastislavpapp.paperrescue.common.ImageLoader
 import io.github.rastislavpapp.paperrescue.common.OriginalCopies
 import io.github.rastislavpapp.paperrescue.common.OriginalCopy
+import io.github.rastislavpapp.paperrescue.common.PageProgress
 import io.github.rastislavpapp.paperrescue.common.toColoringPage
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
@@ -253,10 +254,11 @@ class MainViewModel(
 
     /** Makes the view model that prepares the image [screen] shows, or null if it shows none. */
     fun imageFactory(screen: Screen): ViewModelProvider.Factory? = when (screen) {
-        is Screen.Result -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) {
+        is Screen.Result -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) { report ->
+            report(PageProgress())
             screen.copy.copyFrom(screen.original)
             val copy = Uri.fromFile(screen.copy.file)
-            toColoringPage(ImageLoader.load(context, copy, maxSide = A4_LONG_SIDE_AT_300_DPI))
+            toColoringPage(ImageLoader.load(context, copy, maxSide = A4_LONG_SIDE_AT_300_DPI), report)
         }
         is Screen.Kept -> {
             val file = contents.image(screen.name)?.uri

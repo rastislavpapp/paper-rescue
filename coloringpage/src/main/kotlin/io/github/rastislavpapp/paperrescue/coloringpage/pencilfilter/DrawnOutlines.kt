@@ -7,6 +7,8 @@
 
 package io.github.rastislavpapp.paperrescue.coloringpage.pencilfilter
 
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionProgress
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionStep
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Brightness
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Enlarged
@@ -67,7 +69,8 @@ private const val WIDEST_RING_GAP = 0.45
  *
  * A light outline on a darker image is found in the same way, after inverting the colors.
  */
-internal fun drawnOutlines(image: ColorImage): DrawnOutlines {
+internal fun drawnOutlines(image: ColorImage, progress: ConversionProgress): DrawnOutlines {
+    progress.onRound(ConversionStep.DRAWN_OUTLINES, 1)
     val channels = listOf(16, 8, 0).map { shift ->
         Layer(image.width, image.height) { (image[it] shr shift and 0xff).toFloat() }
             .blurred(0.7).scaled(SCALE).blurred(1.0)
@@ -77,6 +80,7 @@ internal fun drawnOutlines(image: ColorImage): DrawnOutlines {
         .blurred(0.8)
     val borders = bordersIn(channels)
     val dark = darkStrips(channels, borders, brightness)
+    progress.onRound(ConversionStep.DRAWN_OUTLINES, 2)
     // Light outlines are dark ones in the inverted image.
     for (layer in channels + brightness) layer.change { 255 - layer[it] }
     val light = darkStrips(channels, borders, brightness)
