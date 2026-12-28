@@ -21,6 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val A = "a.png"
 private const val B = "b.png"
@@ -377,6 +379,46 @@ class CollectionActionsTest : AppTest() {
         doAndWait { model.confirmDeletion() }
 
         assertEquals(Screen.AllImages, model.screen)
+    }
+
+    @Test
+    fun `deleting an image that is still loading leads back to the grid, without a message`() {
+        useFolderWith(originals = CASTLES)
+        model.openAllImages()
+        model.openKept(CASTLE_PAGE)
+        model.openKept(CASTLE)
+        val loadingFailed = CountDownLatch(1)
+        folder.afterDeleting = { loadingFailed.await(10, TimeUnit.SECONDS) }
+        model.messageShown()
+
+        model.askToDelete(setOf(CASTLE))
+        model.confirmDeletion()
+        waitUntil { CASTLE !in folder.names }
+        letBackgroundWorkFinish()
+        loadingFailed.countDown()
+        waitUntil { !model.busy }
+
+        assertEquals(Screen.AllImages, model.screen)
+        assertNull(model.message)
+    }
+
+    @Test
+    fun `an image that cannot be opened closes with a message, also if that shows during other work`() {
+        useFolderWith("Frozen" to listOf(A, B))
+        folder.gain(A, "not an image".toByteArray())
+        model.openCollection("Frozen")
+        model.openKept(A)
+        val loadingFailed = CountDownLatch(1)
+        folder.afterDeleting = { loadingFailed.await(10, TimeUnit.SECONDS) }
+
+        model.askToDelete(setOf(B))
+        model.confirmDeletion()
+        waitUntil { B !in folder.names }
+        letBackgroundWorkFinish()
+        loadingFailed.countDown()
+        waitUntil { !model.busy && model.screen == Screen.Collection("Frozen") }
+
+        assertEquals(R.string.open_failed, model.message?.text)
     }
 
     // Sharing

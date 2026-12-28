@@ -379,6 +379,12 @@ class MainViewModel(
     }
 
     private fun couldNotOpen(screen: Screen) {
+        val work = folderWork
+        if (work != null && work.isActive) {
+            // It may be deleting this very image. Then it also closes the screen, and there is nothing to report.
+            work.invokeOnCompletion { if (screen in screens) couldNotOpen(screen) }
+            return
+        }
         if (screen is Screen.Result) openedByShare = false
         screens = screens.filter { it != screen }
         message = Message(R.string.open_failed)
