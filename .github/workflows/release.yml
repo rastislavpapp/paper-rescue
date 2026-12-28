@@ -1,0 +1,109 @@
+name: release
+
+# Publishes a signed GitHub release for a version tag, such as 0.2.0.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Holds the secrets KEYSTORE_BASE64 and KEYSTORE_PROPERTIES, and gives them only to version tags.
+    environment: release
+    env:
+      TAG: ${{ github.ref_name }}
+      # The certificate of every release so far. Phones refuse an update that has another one.
+      CERTIFICATE: 434917ab691950a7d63c70d8a7d644f47091e2519d4a3332e2d8e98d43432e58
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The version check and the release notes need the previous tag and the commits since then.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the version
+        run: |
+          version_name() { sed -n 's/^ *versionName = "\(.*\)"$/\1/p'; }
+          version_code() { sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p'; }
+          file=app/build.gradle.kts
+
+          name=$(version_name < "$file")
+          if [[ $name != "$TAG" ]]; then
+            echo "::error::The tag is $TAG, but versionName in $file is '$name'."
+            exit 1
+          fi
+
+          previous=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' "$TAG^")
+          code=$(version_code < "$file")
+          previous_code=$(git show "$previous:$file" | version_code)
+          if (( code <= previous_code )); then
+            echo "::error::versionCode is $code. It must be higher than the $previous_code of $previous."
+            exit 1
+          fi
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Builds from scratch, so nothing that another build left in the cache gets into a release.
+          cache-disabled: true
+
+      - name: Test
+        run: ./gradlew test lintDebug
+
+      - name: Build the signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          if [[ -z $KEYSTORE_BASE64 || -z $KEYSTORE_PROPERTIES ]]; then
+            echo "::error::The environment 'release' needs the secrets KEYSTORE_BASE64 and KEYSTORE_PROPERTIES."
+            exit 1
+          fi
+          keystore=$RUNNER_TEMP/release.p12
+          trap 'rm -f "$keystore" keystore.properties' EXIT
+          base64 --decode <<< "$KEYSTORE_BASE64" > "$keystore"
+          # The last storeFile counts, so this one replaces the path on the owner's computer.
+          printf '%s\nstoreFile=%s\n' "$KEYSTORE_PROPERTIES" "$keystore" > keystore.properties
+          ./gradlew assembleRelease
+
+      - name: Check the certificate
+        run: |
+          tools=$(sed -n 's/^ *buildToolsVersion = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          certificates=$("$ANDROID_HOME/build-tools/$tools/apksigner" verify --print-certs \
+            app/build/outputs/apk/release/app-release.apk)
+          echo "$certificates"
+          found=$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certificates" | sort -u)
+          if [[ $found != "$CERTIFICATE" ]]; then
+            echo "::error::The APK is signed with another key than the releases before it."
+            exit 1
+          fi
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$RUNNER_TEMP/paper-rescue-$TAG.apk
+          mapping=$RUNNER_TEMP/mapping-$TAG.txt
+          notes=$RUNNER_TEMP/notes.md
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          cp app/build/outputs/mapping/release/mapping.txt "$mapping"
+          {
+            git log --reverse --no-merges --format='- %s' "$PREVIOUS..$TAG"
+            echo
+            echo "SHA-256 \`$(sha256sum "$apk" | cut -d ' ' -f 1)\`"
+            echo "Signing cert SHA-256 \`$CERTIFICATE\`"
+          } > "$notes"
+
+          options=()
+          if [[ $TAG == 0.* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" "$apk" "$mapping" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --notes-file "$notes" "${options[@]}"
