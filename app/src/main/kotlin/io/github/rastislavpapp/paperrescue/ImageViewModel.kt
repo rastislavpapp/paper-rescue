@@ -16,11 +16,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.rastislavpapp.paperrescue.common.PageProgress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
- * The image a screen shows, prepared in the background. It lives as long as its screen: closing the screen stops the
- * work and lets the image go. The work can report its progress, from any thread.
+ * The image a screen shows, prepared in the background. It lives as long as its screen: closing the screen lets the
+ * image go and stops the work.
+ *
+ * The work can report its progress, from any thread. Once the screen is closed, the next report throws a
+ * [CancellationException], which ends the work. Until that report the work goes on and keeps its memory, even if
+ * another screen has begun its own. Work that never reports runs to its end.
  */
 class ImageViewModel(onFailed: () -> Unit, prepare: (report: (PageProgress) -> Unit) -> Bitmap) : ViewModel() {
 
@@ -34,7 +40,11 @@ class ImageViewModel(onFailed: () -> Unit, prepare: (report: (PageProgress) -> U
 
     init {
         viewModelScope.launch {
-            image = inBackground { prepare { progress = it } } ?: return@launch onFailed()
+            val report = { news: PageProgress ->
+                ensureActive()
+                progress = news
+            }
+            image = inBackground { prepare(report) } ?: return@launch onFailed()
             progress = null
         }
     }

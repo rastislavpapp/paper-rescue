@@ -12,7 +12,10 @@ import android.os.Looper
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import io.github.rastislavpapp.paperrescue.coloringpage.ConversionStep
 import io.github.rastislavpapp.paperrescue.common.PageProgress
+import io.github.rastislavpapp.paperrescue.common.toColoringPage
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,6 +75,74 @@ class ImageViewModelTest {
         finish.countDown()
         runMainThread()
 
+        assertNull(model.image)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun `after closing the screen, the work stops at its next report, which is not a failure`() {
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        var stoppedBy: Throwable? = null
+        val model = create { report ->
+            started.countDown()
+            finish.await(10, TimeUnit.SECONDS)
+            try {
+                report(PageProgress())
+            } catch (e: Throwable) {
+                stoppedBy = e
+                throw e
+            } finally {
+                ended.countDown()
+            }
+            image
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+
+        store.clear()
+        finish.countDown()
+        assertTrue(ended.await(10, TimeUnit.SECONDS))
+        runMainThread()
+
+        assertTrue(stoppedBy is CancellationException)
+        assertNull(model.progress)
+        assertNull(model.image)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun `closing the screen stops a conversion that works on several threads, which is not a failure`() {
+        val smoothing = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        var stoppedBy: Throwable? = null
+        val model = create { report ->
+            try {
+                toColoringPage(createBitmap(2100, 500)) { progress ->
+                    report(progress)
+                    if (progress.step == ConversionStep.SMOOTHING && progress.round == 1) {
+                        smoothing.countDown()
+                        finish.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            } catch (e: Throwable) {
+                stoppedBy = e
+                throw e
+            } finally {
+                ended.countDown()
+            }
+        }
+        assertTrue(smoothing.await(30, TimeUnit.SECONDS))
+
+        store.clear()
+        finish.countDown()
+        assertTrue(ended.await(30, TimeUnit.SECONDS))
+        runMainThread()
+
+        assertTrue(stoppedBy is CancellationException)
+        assertEquals(ConversionStep.SMOOTHING, model.progress?.step)
+        assertEquals(1, model.progress?.round)
         assertNull(model.image)
         assertEquals(0, failures)
     }

@@ -12,6 +12,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.TimeUnit
 
 class ColoringPageConverterTest {
     private val converter = ColoringPageConverterFactory.create()
@@ -89,6 +91,26 @@ class ColoringPageConverterTest {
             }
         }
     }
+
+    @Test
+    fun `an exception from a report stops the conversion for good and reaches the caller`() {
+        val rounds = mutableListOf<Pair<ConversionStep, Int>>()
+
+        assertThrows(Stop::class.java) {
+            converter.convert(IntArray(width * 500) { WHITE }, width, 500, object : ConversionProgress {
+                override fun onRound(step: ConversionStep, round: Int) {
+                    rounds += step to round
+                    if (step == ConversionStep.SMOOTHING && round == 2) throw Stop()
+                }
+            })
+        }
+        // Other threads could go on with their part of the image after the caller has its exception.
+        assertTrue(ForkJoinPool.commonPool().awaitQuiescence(10, TimeUnit.SECONDS))
+
+        assertEquals(ConversionStep.SMOOTHING to 2, rounds.last())
+    }
+
+    private class Stop : RuntimeException()
 
     private companion object {
         const val WHITE = -1
