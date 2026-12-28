@@ -25,12 +25,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -38,10 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,8 +51,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
+import kotlinx.coroutines.launch
 
-/** One big card per activity, and a menu for everything else. */
+/** One big card per activity, and a sidebar for everything else. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartScreen(
@@ -59,84 +62,100 @@ fun StartScreen(
     onCollections: () -> Unit,
     onGitHub: () -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                navigationIcon = { Menu(onCollections, onGitHub) }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbars) }
-    ) { insets ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(insets)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ActivityCard(
-                title = R.string.coloring_page,
-                description = R.string.coloring_page_description,
-                icon = R.drawable.ic_coloring_page,
-                color = Crayon.Red,
-                onClick = onColoringPage
-            )
+    // Not rememberDrawerState, which would show the sidebar open again after coming back from Collections, if that
+    // screen covered this one before the sidebar had finished closing.
+    val sidebar = remember { DrawerState(DrawerValue.Closed) }
+    val scope = rememberCoroutineScope()
 
-            // Placeholders that do nothing yet. Remove them before the first release.
-            ActivityCard(
-                title = R.string.activity_2,
-                description = R.string.placeholder_description,
-                icon = R.drawable.ic_placeholder,
-                color = Crayon.Green,
-                onClick = {}
-            )
-            ActivityCard(
-                title = R.string.activity_3,
-                description = R.string.placeholder_description,
-                icon = R.drawable.ic_placeholder,
-                color = Crayon.Blue,
-                onClick = {}
-            )
-            ActivityCard(
-                title = R.string.activity_4,
-                description = R.string.placeholder_description,
-                icon = R.drawable.ic_placeholder,
-                color = Crayon.Orange,
-                onClick = {}
-            )
+    ModalNavigationDrawer(
+        drawerContent = { Sidebar(sidebar, onCollections, onGitHub) },
+        drawerState = sidebar
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.app_name)) },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { sidebar.open() } }) {
+                            Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
+                        }
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbars) }
+        ) { insets ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(insets)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ActivityCard(
+                    title = R.string.coloring_page,
+                    description = R.string.coloring_page_description,
+                    icon = R.drawable.ic_coloring_page,
+                    color = Crayon.Red,
+                    onClick = onColoringPage
+                )
+
+                // Placeholders that do nothing yet. Remove them before the first release.
+                ActivityCard(
+                    title = R.string.activity_2,
+                    description = R.string.placeholder_description,
+                    icon = R.drawable.ic_placeholder,
+                    color = Crayon.Green,
+                    onClick = {}
+                )
+                ActivityCard(
+                    title = R.string.activity_3,
+                    description = R.string.placeholder_description,
+                    icon = R.drawable.ic_placeholder,
+                    color = Crayon.Blue,
+                    onClick = {}
+                )
+                ActivityCard(
+                    title = R.string.activity_4,
+                    description = R.string.placeholder_description,
+                    icon = R.drawable.ic_placeholder,
+                    color = Crayon.Orange,
+                    onClick = {}
+                )
+            }
         }
     }
 }
 
-/** The hamburger menu. */
+/** Slides in from the left, by the hamburger button or by a swipe. */
 @Composable
-private fun Menu(onCollections: () -> Unit, onGitHub: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.menu))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.collections)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_collections), null) },
-                onClick = {
-                    open = false
-                    onCollections()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.github)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_github), null) },
-                onClick = {
-                    open = false
-                    onGitHub()
-                }
-            )
-        }
+private fun Sidebar(state: DrawerState, onCollections: () -> Unit, onGitHub: () -> Unit) {
+    // With the state passed in, the Back button closes the sidebar instead of leaving the app.
+    ModalDrawerSheet(state, drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Text(
+            stringResource(R.string.app_name),
+            modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp),
+            style = MaterialTheme.typography.titleLarge
+        )
+        SidebarItem(state, R.string.collections, R.drawable.ic_collections, onCollections)
+        SidebarItem(state, R.string.github, R.drawable.ic_github, onGitHub)
     }
+}
+
+/** Closes the sidebar as well as doing [onClick]. */
+@Composable
+private fun SidebarItem(state: DrawerState, @StringRes label: Int, @DrawableRes icon: Int, onClick: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    NavigationDrawerItem(
+        label = { Text(stringResource(label)) },
+        selected = false,
+        onClick = {
+            scope.launch { state.close() }
+            onClick()
+        },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+        icon = { Icon(painterResource(icon), null) }
+    )
 }
 
 /** The whole card is one button. Its crayon color tells the activities apart at a glance. */
