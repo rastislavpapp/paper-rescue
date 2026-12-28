@@ -8,7 +8,11 @@
 package io.github.rastislavpapp.paperrescue.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +72,7 @@ fun CollectionScreen(
     selectionActions: List<Action>,
     moreSelectionActions: List<Action>,
     imageMenu: (name: String) -> List<Action>,
+    print: Action,
     onRename: (name: String) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -85,6 +91,7 @@ fun CollectionScreen(
         selectionActions = selectionActions,
         moreSelectionActions = moreSelectionActions,
         imageMenu = imageMenu,
+        mainAction = print.takeIf { images.isNotEmpty() },
         menu = listOf(
             Action(R.string.rename_collection, enabled = !busy) { renaming = true },
             Action(R.string.delete_collection, enabled = !busy) { deleting = true }
@@ -116,7 +123,7 @@ fun CollectionScreen(
 }
 
 /**
- * Many images. A tap opens one, and a long press opens its [imageMenu].
+ * Many images. A tap opens one, and a long press opens its [imageMenu]. [mainAction] is a button in the top bar.
  *
  * "Select images" in the menu of the screen changes that: then a tap selects, and a bar at the bottom has
  * [selectionActions] and [moreSelectionActions] for all selected images.
@@ -134,6 +141,7 @@ private fun ImageGridScreen(
     selectionActions: List<Action>,
     imageMenu: (name: String) -> List<Action>,
     moreSelectionActions: List<Action> = emptyList(),
+    mainAction: Action? = null,
     menu: List<Action> = emptyList()
 ) {
     val selected = selecting.selected
@@ -151,7 +159,7 @@ private fun ImageGridScreen(
                 )
             } else {
                 val select = Action(R.string.select_images, onClick = selecting.onStart).takeIf { images.isNotEmpty() }
-                GridTopBar(title, onBack, menu = listOfNotNull(select) + menu)
+                GridTopBar(title, onBack, mainAction, menu = listOfNotNull(select) + menu)
             }
         },
         bottomBar = {
@@ -183,7 +191,7 @@ private fun ImageGridScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GridTopBar(title: String, onBack: () -> Unit, menu: List<Action>) {
+private fun GridTopBar(title: String, onBack: () -> Unit, mainAction: Action?, menu: List<Action>) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
@@ -191,6 +199,21 @@ private fun GridTopBar(title: String, onBack: () -> Unit, menu: List<Action>) {
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
             }
         },
-        actions = { MoreMenu(menu) }
+        actions = {
+            mainAction?.let { TopBarButton(it) }
+            MoreMenu(menu)
+        }
     )
+}
+
+/** With text, unlike other buttons of a top bar, so that nobody has to guess what it does. */
+@Composable
+private fun TopBarButton(action: Action) {
+    TextButton(onClick = action.onClick, enabled = action.enabled) {
+        action.icon?.let {
+            Icon(painterResource(it), null, Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        }
+        Text(stringResource(action.label))
+    }
 }

@@ -25,3 +25,7 @@ Needs JDK 21 or newer and the Android SDK.
 ```
 
 Licensed under the GNU GPL v3 or later. See `LICENSE`.
+
+Printing uses [PDFjet](https://github.com/edragoev1/pdfjet), under the MIT
+License, copyright PDFjet Software. It is based in part on the work of the
+Independent JPEG Group.

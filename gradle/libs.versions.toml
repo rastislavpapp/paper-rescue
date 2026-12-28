@@ -16,8 +16,8 @@ navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", ver
 navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 # FileProvider, for sharing an image with another app.
 core-ktx = "androidx.core:core-ktx:1.20.0"
-# PrintHelper, for sending an image to the Android print dialog.
-print = "androidx.print:print:1.1.0"
+# Writes the PDF file that Android's print system takes.
+pdfjet = "com.pdfjet:pdfjet:9.2.7"
 # Reads and writes the list of collections.
 kotlinx-serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 

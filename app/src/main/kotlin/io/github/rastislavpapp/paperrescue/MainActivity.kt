@@ -35,8 +35,9 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.print.PrintHelper
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
+import io.github.rastislavpapp.paperrescue.printing.DocumentToPrint
+import io.github.rastislavpapp.paperrescue.printing.Printer
 import io.github.rastislavpapp.paperrescue.ui.Action
 import io.github.rastislavpapp.paperrescue.ui.AllImagesScreen
 import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
@@ -45,6 +46,7 @@ import io.github.rastislavpapp.paperrescue.ui.CollectionsScreen
 import io.github.rastislavpapp.paperrescue.ui.DeleteImagesDialog
 import io.github.rastislavpapp.paperrescue.ui.ImageScreen
 import io.github.rastislavpapp.paperrescue.ui.PaperRescueTheme
+import io.github.rastislavpapp.paperrescue.ui.PrintTheRestDialog
 import io.github.rastislavpapp.paperrescue.ui.Selecting
 import io.github.rastislavpapp.paperrescue.ui.StartScreen
 import java.io.File
@@ -100,6 +102,13 @@ class MainActivity : ComponentActivity() {
                     if (model.folderNeeded) askForFolder()
                 }
 
+                LaunchedEffect(model.documentToPrint) {
+                    model.documentToPrint?.let {
+                        model.printDialogOpened()
+                        openPrintDialog(it)
+                    }
+                }
+
                 // Each screen keeps its own place, such as in a long list while one of its images is open.
                 NavDisplay(
                     backStack = model.backStack,
@@ -118,6 +127,10 @@ class MainActivity : ComponentActivity() {
                         onDelete = model::confirmDeletion,
                         onCancel = model::cancelDeletion
                     )
+                }
+
+                model.incompleteDocument?.let {
+                    PrintTheRestDialog(it.unreadable, onPrint = model::printTheRest, onCancel = model::cancelPrinting)
                 }
             }
         }
@@ -195,18 +208,25 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back,
                     onOpen = model::openKept,
                     selectionActions = listOf(
-                        add(model.selected), share(model.selected), remove(model.selected, collection, R.string.remove)
+                        add(model.selected),
+                        print(model.selected, collection.name),
+                        remove(model.selected, collection, R.string.remove)
                     ),
                     moreSelectionActions = listOfNotNull(
+                        share(model.selected),
                         move(model.selected),
                         model.selected.singleOrNull()?.let { setAsCover(it, collection) },
                         delete(model.selected)
                     ),
                     imageMenu = {
                         listOf(
-                            add(listOf(it)), share(listOf(it)), remove(listOf(it), collection), move(listOf(it)),
-                            setAsCover(it, collection), delete(listOf(it))
+                            add(listOf(it)), print(listOf(it), collection.name), share(listOf(it)),
+                            remove(listOf(it), collection), move(listOf(it)), setAsCover(it, collection),
+                            delete(listOf(it))
                         )
+                    },
+                    print = Action(R.string.print, R.drawable.ic_print, !model.busy) {
+                        model.printCollection(collection.id)
                     },
                     onRename = { model.renameCollection(collection.id, it) },
                     onDelete = { model.deleteCollection(collection.id) }
@@ -254,7 +274,7 @@ class MainActivity : ComponentActivity() {
 
     /** Keeping the coloring page turns these into [keptImageActions]. */
     private fun resultActions(coloringPage: ImagesToAdd.NewColoringPage) = listOf(
-        Action(R.string.print) { print(coloringPage.image, getString(R.string.coloring_page)) },
+        Action(R.string.print) { model.print(coloringPage, getString(R.string.coloring_page)) },
         Action(R.string.add_to_collection, enabled = !model.busy) { model.chooseCollection() },
         Action(R.string.save, enabled = !model.busy) { model.save(coloringPage) },
         Action(R.string.share, enabled = !model.busy) { model.share(coloringPage.image) }
@@ -269,7 +289,7 @@ class MainActivity : ComponentActivity() {
         if (image == null) return emptyList()
         val original = model.contents.image(name)?.original
         return listOfNotNull(
-            Action(R.string.print) { print(image, name) },
+            print(listOf(name), documentName = name),
             add(listOf(name)),
             share(listOf(name)),
             original?.let { Action(R.string.show_original) { model.openKept(it) } }
@@ -290,6 +310,9 @@ class MainActivity : ComponentActivity() {
         Action(R.string.add_to_collection, R.drawable.ic_add_to_collection, !model.busy) {
             model.chooseCollection(images)
         }
+
+    private fun print(images: List<String>, documentName: String) =
+        Action(R.string.print, R.drawable.ic_print, !model.busy) { model.printKept(images, documentName) }
 
     private fun share(images: List<String>) =
         Action(R.string.share, R.drawable.ic_share, !model.busy) { model.shareKept(images) }
@@ -335,14 +358,9 @@ class MainActivity : ComponentActivity() {
         if (model.backStack.size > 1) model.back() else finish()
     }
 
-    /**
-     * Opens the print dialog. PrintHelper turns the paper to suit the image,
-     * and the system picks the paper size for the phone's region.
-     */
-    private fun print(image: Bitmap, name: String) {
+    private fun openPrintDialog(document: DocumentToPrint) {
         try {
-            PrintHelper(this).apply { scaleMode = PrintHelper.SCALE_MODE_FIT }
-                .printBitmap(name, image)
+            Printer.open(this, document)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Cannot print", e)
             model.show(R.string.print_failed)
