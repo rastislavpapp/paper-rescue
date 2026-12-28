@@ -61,7 +61,7 @@ class CollectionsTest : AppTest() {
         waitUntil { model.folderNeeded }
         assertNull(model.choosing)
         pickFolder()
-        assertEquals(Choosing.TO_ADD, model.choosing)
+        assertEquals(Choosing(images = null), model.choosing)
         doAndWait { model.addToNewCollection(" Frozen ", imagesToAdd()) }
 
         assertNull(model.choosing)

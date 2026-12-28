@@ -8,14 +8,8 @@
 package io.github.rastislavpapp.paperrescue.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
@@ -48,9 +40,8 @@ fun AllImagesScreen(
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
     onOpen: (name: String) -> Unit,
-    onAddToCollection: () -> Unit,
-    onShare: () -> Unit,
-    onDeleteImages: () -> Unit
+    selectionActions: List<Action>,
+    imageMenu: (name: String) -> List<Action>
 ) = ImageGridScreen(
     title = stringResource(R.string.all_images),
     images = images,
@@ -60,11 +51,8 @@ fun AllImagesScreen(
     snackbars = snackbars,
     onBack = onBack,
     onOpen = onOpen,
-    selectionActions = listOf(
-        Action(R.string.add_to_collection, R.drawable.ic_add_to_collection, onClick = onAddToCollection),
-        Action(R.string.share, R.drawable.ic_share, onClick = onShare),
-        Action(R.string.delete_from_phone, R.drawable.ic_delete, onClick = onDeleteImages)
-    )
+    selectionActions = selectionActions,
+    imageMenu = imageMenu
 )
 
 @Composable
@@ -76,13 +64,9 @@ fun CollectionScreen(
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
     onOpen: (name: String) -> Unit,
-    onAddImages: () -> Unit,
-    onAddToCollection: () -> Unit,
-    onShare: () -> Unit,
-    onRemove: () -> Unit,
-    onMove: () -> Unit,
-    onSetCover: () -> Unit,
-    onDeleteImages: () -> Unit,
+    selectionActions: List<Action>,
+    moreSelectionActions: List<Action>,
+    imageMenu: (name: String) -> List<Action>,
     onRename: (name: String) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -98,17 +82,9 @@ fun CollectionScreen(
         snackbars = snackbars,
         onBack = onBack,
         onOpen = onOpen,
-        selectionActions = listOf(
-            Action(R.string.add_to_collection, R.drawable.ic_add_to_collection, onClick = onAddToCollection),
-            Action(R.string.share, R.drawable.ic_share, onClick = onShare),
-            Action(R.string.remove, R.drawable.ic_remove, onClick = onRemove)
-        ),
-        moreSelectionActions = listOfNotNull(
-            Action(R.string.move_to_collection, onClick = onMove),
-            Action(R.string.set_as_cover, onClick = onSetCover).takeIf { selecting.selected?.size == 1 },
-            Action(R.string.delete_from_phone, onClick = onDeleteImages)
-        ),
-        onAddImages = onAddImages,
+        selectionActions = selectionActions,
+        moreSelectionActions = moreSelectionActions,
+        imageMenu = imageMenu,
         menu = listOf(
             Action(R.string.rename_collection, enabled = !busy) { renaming = true },
             Action(R.string.delete_collection, enabled = !busy) { deleting = true }
@@ -140,10 +116,10 @@ fun CollectionScreen(
 }
 
 /**
- * Many images to open or select. A long press selects one, or "Select" in the menu starts with none, and then a tap
- * selects more. Meanwhile [selectionActions] and [moreSelectionActions] are in a bar at the bottom.
+ * Many images. A tap opens one, and a long press opens its [imageMenu].
  *
- * [onAddImages] is null where images cannot be added.
+ * "Select images" in the menu of the screen changes that: then a tap selects, and a bar at the bottom has
+ * [selectionActions] and [moreSelectionActions] for all selected images.
  */
 @Composable
 private fun ImageGridScreen(
@@ -156,8 +132,8 @@ private fun ImageGridScreen(
     onBack: () -> Unit,
     onOpen: (name: String) -> Unit,
     selectionActions: List<Action>,
+    imageMenu: (name: String) -> List<Action>,
     moreSelectionActions: List<Action> = emptyList(),
-    onAddImages: (() -> Unit)? = null,
     menu: List<Action> = emptyList()
 ) {
     val selected = selecting.selected
@@ -174,8 +150,8 @@ private fun ImageGridScreen(
                     onSelectAll = selecting.onSelectAll
                 )
             } else {
-                val select = Action(R.string.select, onClick = selecting.onStart).takeIf { images.isNotEmpty() }
-                GridTopBar(title, busy, onBack, onAddImages, menu = listOfNotNull(select) + menu)
+                val select = Action(R.string.select_images, onClick = selecting.onStart).takeIf { images.isNotEmpty() }
+                GridTopBar(title, onBack, menu = listOfNotNull(select) + menu)
             }
         },
         bottomBar = {
@@ -188,14 +164,18 @@ private fun ImageGridScreen(
         snackbarHost = { SnackbarHost(snackbars) }
     ) { insets ->
         if (images.isEmpty()) {
-            Empty(whenEmpty, busy, onAddImages, Modifier.padding(insets))
+            Text(
+                whenEmpty,
+                Modifier.padding(insets).padding(32.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         } else {
             ImageGrid(
                 images = images,
                 selected = selected.orEmpty(),
                 insets = insets,
                 onClick = if (selected != null) selecting.onToggle else onOpen,
-                onLongClick = selecting.onToggle
+                menuOf = if (selected != null) null else imageMenu
             )
         }
     }
@@ -203,7 +183,7 @@ private fun ImageGridScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GridTopBar(title: String, busy: Boolean, onBack: () -> Unit, onAddImages: (() -> Unit)?, menu: List<Action>) {
+private fun GridTopBar(title: String, onBack: () -> Unit, menu: List<Action>) {
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
@@ -211,27 +191,6 @@ private fun GridTopBar(title: String, busy: Boolean, onBack: () -> Unit, onAddIm
                 Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
             }
         },
-        actions = {
-            if (onAddImages != null) {
-                IconButton(onClick = onAddImages, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_images))
-                }
-            }
-            MoreMenu(menu)
-        }
+        actions = { MoreMenu(menu) }
     )
-}
-
-@Composable
-private fun Empty(text: String, busy: Boolean, onAddImages: (() -> Unit)?, modifier: Modifier) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
-    ) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (onAddImages != null) {
-            FilledTonalButton(onClick = onAddImages, enabled = !busy) { Text(stringResource(R.string.add_images)) }
-        }
-    }
 }

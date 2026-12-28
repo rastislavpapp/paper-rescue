@@ -36,8 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 
-/** The opacity, from 0 to 1, of buttons and images that do not react to a tap. Material Design uses the same. */
-internal const val DISABLED_ALPHA = 0.38f
+/** The opacity, from 0 to 1, of a disabled button. Material Design uses the same. */
+private const val DISABLED_ALPHA = 0.38f
 
 /** Replaces the top bar of a screen while the user selects images on it. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -31,7 +31,7 @@
 
     <string name="collections">Collections</string>
     <string name="collections_empty">Collections keep images on one theme together. Create one here, or add an image to one after you make it.</string>
-    <string name="collection_empty">This collection has no images yet.</string>
+    <string name="collection_empty">This collection has no images yet. To add one, press and hold it in All images.</string>
     <string name="new_collection">New collection</string>
     <string name="collection_name">Name</string>
     <string name="create">Create</string>
@@ -43,16 +43,13 @@
     <string name="all_images">All images</string>
     <string name="all_images_empty">There are no images in your image folder yet.</string>
     <string name="original">Original</string>
-    <string name="select">Select</string>
+    <string name="select_images">Select images</string>
     <string name="select_all">Select all</string>
     <string name="selected_count">Selected: %1$d</string>
     <string name="remove">Remove</string>
     <string name="remove_from_collection">Remove from collection</string>
     <string name="move_to_collection">Move to another collection</string>
     <string name="set_as_cover">Set as collection cover</string>
-    <string name="add_images">Add images</string>
-    <string name="add_picked">Add (%1$d)</string>
-    <string name="already_in_collection">Already in the collection</string>
     <string name="delete_from_phone">Delete from phone</string>
     <string name="delete">Delete</string>
     <plurals name="delete_images_question">
