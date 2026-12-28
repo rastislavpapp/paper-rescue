@@ -27,7 +27,7 @@ private val converter = ColoringPageConverterFactory.create()
  *
  * The page keeps the image's proportions, with its longer side [ColoringPageConverter.longSide] pixels. Transparent
  * parts count as white. This is slow, so call it in the background. It calls [report] whenever there is news to show,
- * from any thread.
+ * from any thread. If [report] throws an exception, the conversion stops and the exception reaches the caller.
  *
  * The conversion itself is done by a [ColoringPageConverter]. It knows nothing about Android, only pixels. So this
  * function scales the image to the right size, draws it on white, and passes on its pixels.

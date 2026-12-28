@@ -12,6 +12,10 @@ package io.github.rastislavpapp.paperrescue.coloringpage
  *
  * The conversion waits for each call to return, so return quickly. Calls come one at a time and in order, but can come
  * from different threads.
+ *
+ * To stop the conversion, throw an exception from a call. No more calls follow, and [ColoringPageConverter.convert]
+ * throws the same exception, or a new one of the same class with the first as its cause. Between two calls the
+ * conversion cannot be stopped.
  */
 public interface ConversionProgress {
 
