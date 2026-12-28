@@ -11,6 +11,16 @@ val keystoreProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// The release workflow sets this to the version tag, such as 0.2.0. Other builds have no version of their own.
+val releaseVersion = providers.gradleProperty("releaseVersion").orNull
+
+/** Android only installs an update with a higher number than before: 0.2.0 gives 200, and 1.2.3 gives 10203. */
+fun versionCodeOf(version: String): Int {
+    val (major, minor, patch) = version.split(".").map { it.toInt() }
+    require(minor < 100 && patch < 100) { "The second and third number of version $version must be below 100." }
+    return major * 10_000 + minor * 100 + patch
+}
+
 android {
     namespace = "io.github.rastislavpapp.paperrescue"
     compileSdk {
@@ -22,8 +32,8 @@ android {
         applicationId = "io.github.rastislavpapp.paperrescue"
         minSdk = 34
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseVersion?.let(::versionCodeOf) ?: 1
+        versionName = releaseVersion ?: "dev"
     }
 
     androidResources {

@@ -15,6 +15,8 @@ jobs:
     environment: release
     env:
       TAG: ${{ github.ref_name }}
+      # Gradle reads this as the property releaseVersion, which app/build.gradle.kts makes the version of the app.
+      ORG_GRADLE_PROJECT_releaseVersion: ${{ github.ref_name }}
       # The certificate of every release so far. Phones refuse an update that has another one.
       CERTIFICATE: 434917ab691950a7d63c70d8a7d644f47091e2519d4a3332e2d8e98d43432e58
 
@@ -27,21 +29,9 @@ jobs:
 
       - name: Check the version
         run: |
-          version_name() { sed -n 's/^ *versionName = "\(.*\)"$/\1/p'; }
-          version_code() { sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p'; }
-          file=app/build.gradle.kts
-
-          name=$(version_name < "$file")
-          if [[ $name != "$TAG" ]]; then
-            echo "::error::The tag is $TAG, but versionName in $file is '$name'."
-            exit 1
-          fi
-
           previous=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' "$TAG^")
-          code=$(version_code < "$file")
-          previous_code=$(git show "$previous:$file" | version_code)
-          if (( code <= previous_code )); then
-            echo "::error::versionCode is $code. It must be higher than the $previous_code of $previous."
+          if [[ $(printf '%s\n' "$previous" "$TAG" | sort -V | tail -n 1) != "$TAG" ]]; then
+            echo "::error::The tag $TAG must be higher than the tag before it, $previous."
             exit 1
           fi
           echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
