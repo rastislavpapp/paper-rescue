@@ -11,7 +11,6 @@ import io.github.rastislavpapp.paperrescue.coloringpage.ConversionProgress
 import io.github.rastislavpapp.paperrescue.coloringpage.ConversionStep
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Brightness
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.ColorImage
-import io.github.rastislavpapp.paperrescue.coloringpage.raster.Enlarged
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Layer
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.Mask
 import io.github.rastislavpapp.paperrescue.coloringpage.raster.thinned
@@ -54,6 +53,13 @@ private const val LONGEST_BRIDGE = 16
 private const val LEAST_AHEAD = 0.6
 private const val LOOK_BACK = 8
 
+/**
+ * No strip is measured narrower than [NARROWEST_STRIP], at [SCALE]. A pen that thin or thinner counts as [THIN_PEN]
+ * pixels of the page. Broader ones are measured [MEASURED_SHORT] pixels of the page too narrow.
+ */
+private const val THIN_PEN = 4f
+private const val MEASURED_SHORT = 1.2f
+
 /** A line that is nearly a ring gets closed if the gap is at most this share of its length. */
 private const val WIDEST_RING_GAP = 0.45
 
@@ -84,14 +90,15 @@ internal fun drawnOutlines(image: ColorImage, progress: ConversionProgress): Dra
     // Light outlines are dark ones in the inverted image.
     for (layer in channels + brightness) layer.change { 255 - layer[it] }
     val light = darkStrips(channels, borders, brightness)
-    return DrawnOutlines(dark.likelyDrawn() or light.likelyDrawn())
+    val usual = if (dark.marked.count() >= light.marked.count()) dark.usualWidth else light.usualWidth
+    return DrawnOutlines(dark.marked or light.marked, penWidth(usual))
 }
 
 /**
  * Nothing, unless there is much long outline. Where nobody drew outlines, as in a 3D image, the strips found are
  * short, and often the rim of an eye or a fold.
  */
-private fun Mask.likelyDrawn(): Mask {
+internal fun Mask.likelyDrawn(): Mask {
     val middles = thinned()
     val lengths = mutableListOf<Int>()
     forEachBlob { strip -> lengths.add(strip.count { middles[it] }) }
@@ -101,8 +108,15 @@ private fun Mask.likelyDrawn(): Mask {
     return keepBlobs { lengths[next++] >= SHORTEST_DRAWN }
 }
 
-/** The [strips] that outlines cover, at [SCALE]. */
-internal class DrawnOutlines(private val strips: Mask) {
+/** The width in pixels of the page, for a strip that was measured [stripWidth] pixels wide at [SCALE]. */
+private fun penWidth(stripWidth: Float): Float =
+    if (stripWidth <= NARROWEST_STRIP) THIN_PEN else (stripWidth / SCALE).toFloat() + MEASURED_SHORT
+
+/** The [strips] that outlines cover, at [SCALE], and the [penWidth] they were drawn with, in pixels of the page. */
+internal class DrawnOutlines(private val strips: Mask, val penWidth: Float) {
+
+    /** False for a photo or a 3D image, where the [penWidth] means nothing. */
+    val any: Boolean get() = strips.count() > 0
 
     /** Marks the outlines and their borders, in the size of the page. */
     fun near(width: Int, height: Int): Mask = within(BESIDE, width, height)
@@ -120,7 +134,7 @@ internal class DrawnOutlines(private val strips: Mask) {
     }
 
     /** One line along the middle of each outline, which goes on to the other [lines] that begin at its ends. */
-    fun middles(lines: Layer): Layer {
+    fun middles(lines: Layer): Strokes {
         val middles = strips.thinned().withoutStairs()
         val small = lines.scaled(SCALE)
         val ink = Mask(middles.width, middles.height) { middles[it] || small[it] > 0.4f }
@@ -135,9 +149,7 @@ internal class DrawnOutlines(private val strips: Mask) {
             }
         }
 
-        val soft = Layer(middles.width, middles.height) { if (middles[it] || bridges[it]) 1f else 0f }.blurred(1.0)
-        val full = Enlarged(soft, lines.width, lines.height)
-        return Layer(lines.width, lines.height) { ((full[it] - 0.2f) / 0.12f).coerceIn(0f, 1f) }
+        return Strokes(middles or bridges, SCALE.toFloat())
     }
 
     private fun Mask.endAt(end: Int): LineEnd {

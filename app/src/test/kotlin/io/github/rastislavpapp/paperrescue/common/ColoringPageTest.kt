@@ -203,6 +203,64 @@ class ColoringPageTest {
     }
 
     @Test
+    fun `a drawn outline keeps its width`() {
+        for (width in listOf(5, 9, 14)) {
+            val page = toColoringPage(
+                image(Color.WHITE) {
+                    drawCircle(350f, 350f, 200f, fill(Color.rgb(245, 210, 45)))
+                    drawCircle(350f, 350f, 200f, outline(Color.BLACK, width.toFloat()))
+                }
+            )
+
+            // The page is three times as large as the image, and the outline is crossed twice.
+            val drawn = page.darkAcrossMiddle() / 2.0 / 3
+            assertEquals(width.toDouble(), drawn, 0.5)
+        }
+    }
+
+    @Test
+    fun `a line that is no drawn outline gets the width of the outlines too`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(350f, 350f, 200f, outline(Color.BLACK, 1.5f))
+                drawRect(300f, 300f, 400f, 400f, fill(Color.rgb(250, 170, 60)))
+            }
+        )
+
+        val widths = page.lineWidthsAcrossMiddle()
+        assertEquals(4, widths.size)
+        assertTrue("$widths", widths.max() - widths.min() <= 1)
+    }
+
+    @Test
+    fun `a broad outline does not get narrow behind places where its sides are hidden`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawCircle(350f, 350f, 300f, outline(Color.BLACK, 12f))
+                drawLine(150f, 350f, 550f, 350f, outline(Color.BLACK, 12f))
+                for (x in listOf(420f, 446f, 472f, 498f)) drawRect(x, 338f, x + 6, 362f, fill(Color.BLACK))
+            }
+        )
+
+        assertTrue(page.isSolidAt(250, 350))
+        assertTrue(page.isSolidAt(485, 350))
+    }
+
+    @Test
+    fun `where drawn outlines cross, there is no blob`() {
+        val page = toColoringPage(
+            image(Color.WHITE) {
+                drawLine(100f, 100f, 600f, 600f, outline(Color.BLACK, 6f))
+                drawLine(100f, 600f, 600f, 100f, outline(Color.BLACK, 6f))
+                drawLine(350f, 50f, 350f, 650f, outline(Color.BLACK, 6f))
+            }
+        )
+
+        // 20 pixels below the crossing, the three lines are apart in the image.
+        assertEquals(3, (1 until page.width).count { page.isDark(it, 3 * 370) && !page.isDark(it - 1, 3 * 370) })
+    }
+
+    @Test
     fun `a broad light outline becomes one line too`() {
         val page = toColoringPage(
             image(Color.rgb(135, 185, 245)) { drawCircle(350f, 350f, 200f, outline(Color.WHITE, 6f)) }
@@ -307,6 +365,12 @@ class ColoringPageTest {
     /** How many separate lines there are from left to right, halfway down. */
     private fun Bitmap.linesAcrossMiddle(): Int =
         (1 until width).count { isDark(it, height / 2) && !isDark(it - 1, height / 2) }
+
+    private fun Bitmap.lineWidthsAcrossMiddle(): List<Int> =
+        (0 until width).joinToString("") { if (isDark(it, height / 2)) "x" else " " }.split(" ")
+            .filter { it.isNotEmpty() }.map { it.length }
+
+    private fun Bitmap.darkAcrossMiddle(): Int = (0 until width).count { isDark(it, height / 2) }
 
     /** Whether the page is black around a point of the original, which is a third of its size. */
     private fun Bitmap.isSolidAt(x: Int, y: Int): Boolean =
