@@ -25,6 +25,8 @@ import org.robolectric.Robolectric
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val AUTHORITY = "test.folders"
 
@@ -63,6 +65,25 @@ class FakeImageFolder : DocumentsProvider() {
     /** Renaming a file to this name fails, as if the app was stopped just before. */
     @Volatile
     var failsToRenameTo: String? = null
+
+    /** While this is set, everything the app asks of the folder waits for it. */
+    @Volatile
+    private var answersAfter: CountDownLatch? = null
+
+    /**
+     * Runs [action] while the folder does not answer the app. For what the user does before background work ends, which
+     * can otherwise end first. The [action] must not use the folder on its own thread.
+     */
+    fun withoutAnswering(action: () -> Unit) {
+        val done = CountDownLatch(1)
+        answersAfter = done
+        try {
+            action()
+        } finally {
+            answersAfter = null
+            done.countDown()
+        }
+    }
 
     val names: Set<String> get() = files.list()!!.toSet()
 
@@ -159,6 +180,7 @@ class FakeImageFolder : DocumentsProvider() {
     private fun checkWritable() = check(!refusesWrites) { "Read-only" }
 
     private fun fileFor(id: String): File {
+        answersAfter?.await(10, TimeUnit.SECONDS)
         val file = if (id == place) files else File(files, id.removePrefix("$place/"))
         if (unreachable || !id.startsWith(place) || !file.exists()) throw FileNotFoundException("Missing file for $id")
         return file

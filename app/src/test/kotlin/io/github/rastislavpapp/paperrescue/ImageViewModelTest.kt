@@ -38,10 +38,16 @@ class ImageViewModelTest {
 
     @Test
     fun `the image is prepared in the background, then shown`() {
+        val finish = CountDownLatch(1)
         var preparedOn: Thread? = null
-        val model = create { preparedOn = Thread.currentThread(); image }
+        val model = create {
+            preparedOn = Thread.currentThread()
+            finish.await(10, TimeUnit.SECONDS)
+            image
+        }
         assertNull(model.image)
 
+        finish.countDown()
         runMainThreadUntil { model.image != null }
 
         assertSame(image, model.image)

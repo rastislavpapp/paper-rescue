@@ -142,8 +142,10 @@ class CollectionActionsTest : AppTest() {
         select(A)
 
         doAndWait {
-            model.chooseCollection(model.selected)
-            model.endSelection()
+            folder.withoutAnswering {
+                model.chooseCollection(model.selected)
+                model.endSelection()
+            }
         }
 
         assertNull(model.choosing)
