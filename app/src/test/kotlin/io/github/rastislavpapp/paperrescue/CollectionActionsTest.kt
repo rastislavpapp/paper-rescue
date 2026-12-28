@@ -50,7 +50,7 @@ class CollectionActionsTest : AppTest() {
     fun `leaving the screen ends the selection`() {
         useFolderWith("Frozen" to listOf(A))
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
         model.back()
         model.openCollection("Frozen")
@@ -62,8 +62,7 @@ class CollectionActionsTest : AppTest() {
     fun `an image deleted elsewhere is no longer selected, also when it comes back`() {
         useFolderWith("Frozen" to listOf(A, B))
         model.openAllImages()
-        model.toggle(A)
-        model.toggle(B)
+        select(A, B)
         folder.lose(A)
         refresh()
         folder.gain(A, redImage())
@@ -78,8 +77,7 @@ class CollectionActionsTest : AppTest() {
     fun `selected images join the end in the order on screen, whatever order they were tapped in`() {
         useFolderWith("Frozen" to listOf(C, B, A), "Cars" to listOf("car.png"))
         model.openCollection("Frozen")
-        model.toggle(A)
-        model.toggle(C)
+        select(A, C)
 
         doAndWait { model.addTo("Cars", selection()) }
 
@@ -126,7 +124,7 @@ class CollectionActionsTest : AppTest() {
     fun `images that could not be added stay selected`() {
         useFolderWith("Frozen" to listOf(A), "Cars" to emptyList())
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
         folder.refusesWrites = true
 
         doAndWait { model.addTo("Cars", selection()) }
@@ -139,10 +137,10 @@ class CollectionActionsTest : AppTest() {
     fun `ending the selection before the app asks for a collection means it does not ask`() {
         useFolderWith("Frozen" to listOf(A), "Cars" to emptyList())
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
         doAndWait {
-            model.chooseCollection()
+            model.chooseCollection(model.selected)
             model.endSelection()
         }
 
@@ -153,32 +151,35 @@ class CollectionActionsTest : AppTest() {
     fun `the app asks for a collection for the selected images, to add or to move them`() {
         useFolderWith("Frozen" to listOf(A), "Cars" to emptyList())
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
-        doAndWait { model.chooseCollection() }
-        assertEquals(Choosing.TO_ADD, model.choosing)
+        doAndWait { model.chooseCollection(model.selected) }
+        assertEquals(Choosing(listOf(A)), model.choosing)
         model.cancelChoosing()
-        doAndWait { model.chooseCollectionToMoveTo() }
-        assertEquals(Choosing.TO_MOVE, model.choosing)
+        doAndWait { model.chooseCollectionToMoveTo(model.selected) }
+        assertEquals(Choosing(listOf(A), movedFrom = "Frozen"), model.choosing)
     }
 
-    // Picking images for a collection
+    @Test
+    fun `the menu of one image asks for a collection for that image, without selecting it`() {
+        useFolderWith("Frozen" to listOf(A, B), "Cars" to emptyList())
+        model.openCollection("Frozen")
+
+        doAndWait { model.chooseCollection(listOf(B)) }
+
+        assertEquals(Choosing(listOf(B)), model.choosing)
+        assertNull(model.selectionOn(model.screen))
+    }
 
     @Test
-    fun `picking adds the picked images and leads back to the collection`() {
-        useFolderWith("Frozen" to listOf(A), others = listOf(B, C))
+    fun `the app does not ask for a collection for an image that is gone`() {
+        useFolderWith("Frozen" to listOf(A, B))
         model.openCollection("Frozen")
-        model.pickImagesFor("Frozen")
-        assertEquals(Screen.Picking("Frozen"), model.screen)
+        folder.lose(A)
 
-        model.toggle(A)
-        assertEquals("already in the collection", emptyList<String>(), model.selected)
-        model.toggle(B)
-        doAndWait { model.addTo("Frozen", selection()) }
+        doAndWait { model.chooseCollection(listOf(A)) }
 
-        assertEquals(listOf(A, B), collections()["Frozen"])
-        assertEquals(Screen.Collection("Frozen"), model.screen)
-        assertNull(model.selectionOn(model.screen))
+        assertNull(model.choosing)
     }
 
     // Moving
@@ -187,8 +188,7 @@ class CollectionActionsTest : AppTest() {
     fun `moving adds the images there and removes them here`() {
         useFolderWith("Frozen" to listOf(A, B, C), "Cars" to listOf(B))
         model.openCollection("Frozen")
-        model.toggle(A)
-        model.toggle(B)
+        select(A, B)
 
         doAndWait { model.addTo("Cars", selection(movedFrom = "Frozen")) }
 
@@ -201,7 +201,7 @@ class CollectionActionsTest : AppTest() {
     fun `images can be moved to a new collection`() {
         useFolderWith("Frozen" to listOf(A, B))
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
         doAndWait { model.addToNewCollection("Cars", selection(movedFrom = "Frozen")) }
 
@@ -237,7 +237,7 @@ class CollectionActionsTest : AppTest() {
     fun `removing ends the selection and says so`() {
         useFolderWith("Frozen" to listOf(A, B))
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
         doAndWait { model.removeFromCollection("Frozen", model.selected.toSet()) }
 
@@ -274,7 +274,7 @@ class CollectionActionsTest : AppTest() {
     fun `deleting inside a collection deletes the files and ends the selection`() {
         useFolderWith("Frozen" to listOf(A, B), "Cars" to listOf(A))
         model.openCollection("Frozen")
-        model.toggle(A)
+        select(A)
 
         model.askToDelete(model.selected.toSet())
         assertEquals(listOf("Frozen", "Cars"), model.deletion!!.collections)
@@ -328,8 +328,7 @@ class CollectionActionsTest : AppTest() {
     fun `images that could not be deleted stay selected, the others are gone`() {
         useFolderWith("Frozen" to listOf(A, B, C))
         model.openCollection("Frozen")
-        model.toggle(A)
-        model.toggle(B)
+        select(A, B)
         folder.refusesToDelete = setOf(B)
 
         model.askToDelete(model.selected.toSet())
@@ -402,6 +401,11 @@ class CollectionActionsTest : AppTest() {
         }
         assertEquals(shared, List(send.clipData!!.itemCount) { send.clipData!!.getItemAt(it).uri })
         assertEquals(listOf(B, A), model.selected)
+    }
+
+    private fun select(vararg names: String) {
+        model.startSelecting()
+        names.forEach(model::toggle)
     }
 
     private fun selection(movedFrom: String? = null) = ImagesToAdd.InFolder(model.selected, movedFrom)

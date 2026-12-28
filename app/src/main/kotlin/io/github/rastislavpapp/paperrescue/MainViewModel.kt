@@ -54,9 +54,6 @@ sealed interface Screen {
     data object AllImages : Screen
     data class Collection(val id: String) : Screen
 
-    /** "All images", for picking those to add to [collection]. */
-    data class Picking(val collection: String) : Screen
-
     /** An image in the image folder, by file name. */
     data class Kept(val name: String) : Screen
 }
@@ -73,8 +70,18 @@ sealed interface ImagesToAdd {
     class NewColoringPage(val result: Screen.Result, val image: Bitmap) : ImagesToAdd
 }
 
-/** Why the user is asked for a collection. */
-enum class Choosing { TO_ADD, TO_MOVE }
+/**
+ * What the user is asked to choose a collection for: images in the image folder, by file name, or the new coloring page
+ * on screen if [images] is null. If [movedFrom] is set, the images are moved from the collection with that id.
+ */
+data class Choosing(val images: List<String>?, val movedFrom: String? = null) {
+
+    /** The same without images that are gone. Null if there are none left to choose for. */
+    fun only(contents: FolderContents): Choosing? {
+        val left = images?.filter { contents.image(it) != null } ?: return this
+        return if (left.isEmpty()) null else copy(images = left)
+    }
+}
 
 /**
  * Runs the app behind its screens: knows which [screens] are open, and does what the user asks for on them, such as
@@ -136,8 +143,6 @@ class MainViewModel(
             Screen.AllImages -> contents.images.map { it.name }
             is Screen.Collection ->
                 contents.collection(screen.id)?.let(contents::imagesIn).orEmpty().map { it.name }
-            is Screen.Picking ->
-                contents.images.map { it.name } - contents.collection(screen.collection)?.images.orEmpty().toSet()
             else -> emptyList()
         }
 
@@ -177,7 +182,7 @@ class MainViewModel(
     /** False if there was a folder already: a new, empty one in its place would hide that it was moved. */
     val suggestNewFolder: Boolean get() = !imageFolder.wasPicked
 
-    /** Set while the user chooses a collection for the image on screen, or for the selected ones. */
+    /** Set while the user is asked to choose a collection. */
     var choosing by mutableStateOf<Choosing?>(null)
         private set
 
@@ -241,10 +246,10 @@ class MainViewModel(
         selection = emptySet()
     }
 
-    /** Selects the image, or no longer if it was. The first one starts selecting. */
+    /** Selects the image, or no longer if it was. Does nothing while the user is not selecting. */
     fun toggle(name: String) {
         if (name !in selectable) return
-        val before = selection.orEmpty()
+        val before = selection ?: return
         selection = if (name in before) before - name else before + name
     }
 
@@ -257,22 +262,22 @@ class MainViewModel(
     }
 
     /**
-     * Asks for a collection for the image on screen, or for the selected ones. The answer goes to [addTo] or
-     * [addToNewCollection].
+     * Asks for a collection to add [images] to, or the new coloring page on screen if that is null. The answer goes to
+     * [addTo] or [addToNewCollection].
      */
-    fun chooseCollection() = chooseCollection(Choosing.TO_ADD)
+    fun chooseCollection(images: List<String>? = null) = choose(Choosing(images))
 
-    /** Like [chooseCollection], to move the selected images. */
-    fun chooseCollectionToMoveTo() = chooseCollection(Choosing.TO_MOVE)
+    /** Like [chooseCollection], to move the images there from the collection on screen. */
+    fun chooseCollectionToMoveTo(images: List<String>) = choose(Choosing(images, movedFrom = collectionOnScreen?.id))
 
-    private fun chooseCollection(reason: Choosing) {
+    private fun choose(what: Choosing) {
         val asking = screen
         val forSelected = selection != null
         withFolder(R.string.add_failed) {
             imageFolder.refresh()
             // The user can end the selection or go back while the folder is read.
             val stillWanted = screen === asking && (!forSelected || selected.isNotEmpty())
-            if (stillWanted) choosing = reason
+            if (stillWanted) choosing = what.only(contents)
         }
     }
 
@@ -308,7 +313,6 @@ class MainViewModel(
                 else -> Message(R.string.added_count, added)
             }
             endSelection()
-            if (screen is Screen.Picking) back()
         }
     }
 
@@ -332,12 +336,6 @@ class MainViewModel(
 
     fun openCollection(collection: String) {
         screens = screens + Screen.Collection(collection)
-    }
-
-    /** Opens "All images" to pick some for the collection. The picked ones are [selected], for [addTo]. */
-    fun pickImagesFor(collection: String) {
-        screens = screens + Screen.Picking(collection)
-        startSelecting()
     }
 
     /** Opens an image from the image folder. If it is open already, goes back to it: a screen is never open twice. */
@@ -463,32 +461,24 @@ class MainViewModel(
     private val Screen.showsFolder: Boolean
         get() = when (this) {
             Screen.Start, is Screen.Result -> false
-            Screen.Collections, Screen.AllImages -> true
-            is Screen.Collection, is Screen.Picking, is Screen.Kept -> true
+            Screen.Collections, Screen.AllImages, is Screen.Collection, is Screen.Kept -> true
         }
 
     /**
-     * Closes the screens of images and collections that are gone, and takes such images out of the selection. If none
-     * of the selected images is left, the user is no longer selecting, except on the screen for picking images.
+     * Closes the screens of images and collections that are gone. Such images also leave the selection and the choice of
+     * a collection, and either one ends if that leaves it without images.
      */
     private fun forgetMissing() {
         screens = screens.filter {
             when (it) {
                 is Screen.Collection -> contents.collection(it.id) != null
-                is Screen.Picking -> contents.collection(it.collection) != null
                 is Screen.Kept -> contents.image(it.name) != null
                 else -> true
             }
         }
         // Otherwise a later image with the same name would come up selected.
-        val before = selection
-        if (!before.isNullOrEmpty()) {
-            selection = selected.toSet()
-            if (selected.isEmpty() && screen !is Screen.Picking) {
-                endSelection()
-                choosing = null
-            }
-        }
+        if (!selection.isNullOrEmpty()) selection = selected.toSet().ifEmpty { null }
+        choosing = choosing?.only(contents)
     }
 
     fun folderPickerOpened() {
