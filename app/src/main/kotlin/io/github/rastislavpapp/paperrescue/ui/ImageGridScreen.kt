@@ -9,6 +9,7 @@ package io.github.rastislavpapp.paperrescue.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,6 +68,30 @@ fun AutomaticListScreen(
     onOpen = onOpen,
     selectionActions = selectionActions,
     imageMenu = imageMenu
+)
+
+/** Images to choose one from, by a tap. There is nothing else to do with them here. */
+@Composable
+fun ChooseImageScreen(
+    title: String,
+    whenEmpty: String,
+    images: List<KeptImage>,
+    labelOriginals: Boolean,
+    snackbars: SnackbarHostState,
+    onBack: () -> Unit,
+    onChoose: (name: String) -> Unit
+) = ImageGridScreen(
+    title = title,
+    images = images,
+    labelOriginals = labelOriginals,
+    whenEmpty = whenEmpty,
+    selecting = null,
+    busy = false,
+    snackbars = snackbars,
+    onBack = onBack,
+    onOpen = onChoose,
+    selectionActions = emptyList(),
+    imageMenu = null
 )
 
 @Composable
@@ -132,31 +157,33 @@ fun CollectionScreen(
 }
 
 /**
- * Many images. A tap opens one, and a long press opens its [imageMenu]. [mainAction] is a button in the top bar.
+ * Many images. A tap opens one, and a long press opens its [imageMenu] if there is one. [mainAction] is a button in the
+ * top bar.
  *
  * "Select images" in the menu of the screen changes that: then a tap selects, and a bar at the bottom has
- * [selectionActions] and [moreSelectionActions] for all selected images.
+ * [selectionActions] and [moreSelectionActions] for all selected images. If [selecting] is null, the menu has no
+ * "Select images".
  */
 @Composable
 private fun ImageGridScreen(
     title: String,
     images: List<KeptImage>,
     whenEmpty: String,
-    selecting: Selecting,
+    selecting: Selecting?,
     busy: Boolean,
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
     onOpen: (name: String) -> Unit,
     selectionActions: List<Action>,
-    imageMenu: (name: String) -> List<Action>,
+    imageMenu: ((name: String) -> List<Action>)?,
     labelOriginals: Boolean = true,
     moreSelectionActions: List<Action> = emptyList(),
     mainAction: Action? = null,
     menu: List<Action> = emptyList()
 ) {
-    val selected = selecting.selected
+    val selected = selecting?.selected
 
-    BackHandler(enabled = selected != null, onBack = selecting.onEnd)
+    if (selecting != null) BackHandler(enabled = selected != null, onBack = selecting.onEnd)
 
     Scaffold(
         topBar = {
@@ -168,7 +195,8 @@ private fun ImageGridScreen(
                     onSelectAll = selecting.onSelectAll
                 )
             } else {
-                val select = Action(R.string.select_images, onClick = selecting.onStart).takeIf { images.isNotEmpty() }
+                val select = selecting?.takeIf { images.isNotEmpty() }
+                    ?.let { Action(R.string.select_images, onClick = it.onStart) }
                 GridTopBar(title, onBack, mainAction, menu = listOfNotNull(select) + menu)
             }
         },
@@ -182,11 +210,7 @@ private fun ImageGridScreen(
         snackbarHost = { SnackbarHost(snackbars) }
     ) { insets ->
         if (images.isEmpty()) {
-            Text(
-                whenEmpty,
-                Modifier.padding(insets).padding(32.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            EmptyScreenText(whenEmpty, insets)
         } else {
             ImageGrid(
                 images = images,
@@ -199,6 +223,14 @@ private fun ImageGridScreen(
         }
     }
 }
+
+/** Says why a screen that lists images has none. */
+@Composable
+internal fun EmptyScreenText(text: String, insets: PaddingValues) = Text(
+    text,
+    Modifier.padding(insets).padding(32.dp),
+    color = MaterialTheme.colorScheme.onSurfaceVariant
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -21,9 +21,14 @@
     <string name="shared_image">Sdílený obrázek</string>
     <string name="show_original">Zobrazit originál</string>
 
+    <string name="photos_on_phone">Fotky v telefonu</string>
+    <string name="camera">Fotoaparát</string>
+    <string name="choose_image">Vyberte obrázek</string>
+
     <string name="collections">Kolekce</string>
     <string name="collections_empty">Kolekce drží pohromadě obrázky na jedno téma. Vytvořte ji tady, nebo do ní přidejte obrázek, až ho uděláte.</string>
     <string name="collection_empty">V této kolekci zatím nejsou žádné obrázky. Přidáte je ve Všech obrázcích: podržte prst na obrázku.</string>
+    <string name="collection_empty_choosing">V této kolekci zatím nejsou žádné obrázky.</string>
     <string name="new_collection">Nová kolekce</string>
     <string name="collection_name">Název</string>
     <string name="create">Vytvořit</string>
@@ -84,6 +89,7 @@
     <string name="folder_unreachable">Složku s obrázky se nepodařilo otevřít.</string>
     <string name="folder_picked_late">Složka je připravená. Android mezitím aplikaci zavřel, začněte prosím znovu.</string>
     <string name="no_folder_picker">V tomto telefonu nejde vybrat složku.</string>
+    <string name="no_camera">V telefonu není žádná aplikace pro focení.</string>
     <string name="no_browser">V telefonu není žádný prohlížeč.</string>
 
     <string name="menu">Nabídka</string>

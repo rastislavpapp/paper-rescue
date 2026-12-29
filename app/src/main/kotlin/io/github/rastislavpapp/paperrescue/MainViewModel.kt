@@ -8,6 +8,7 @@
 package io.github.rastislavpapp.paperrescue
 
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
@@ -147,6 +148,16 @@ class MainViewModel(
      */
     val backStack: List<Screen> get() = if (screens.any { it is Screen.Shared }) screens.drop(1) else screens
 
+    /**
+     * True while the user is choosing an image for an activity: from when the sheet with the sources of images opens
+     * until it closes. Collections opened from the sheet cover it but do not close it, and are for choosing an image.
+     */
+    var choosingImage by mutableStateOf(false)
+        private set
+
+    /** Whether to show the sheet that asks where the image comes from. It belongs to the start screen. */
+    val imageSourcesShown: Boolean get() = choosingImage && screen == Screen.Start
+
     /** The file names of the new images on open screens that are in the image folder now. */
     private var keptImages by mutableStateOf(mapOf<Screen.NewImage, String>())
 
@@ -202,8 +213,11 @@ class MainViewModel(
     var folderNeeded by mutableStateOf(false)
         private set
 
+    /** True even if the folder cannot be reached now. */
+    val folderWasPicked: Boolean get() = imageFolder.wasPicked
+
     /** False if there was a folder already: a new, empty one in its place would hide that it was moved. */
-    val suggestNewFolder: Boolean get() = !imageFolder.wasPicked
+    val suggestNewFolder: Boolean get() = !folderWasPicked
 
     /** Set while the user is asked to choose a collection. */
     var choosing by mutableStateOf<Choosing?>(null)
@@ -220,6 +234,9 @@ class MainViewModel(
     /** Set when the system's print dialog should open for this document. Call [printDialogOpened], then open it. */
     var documentToPrint by mutableStateOf<DocumentToPrint?>(null)
         private set
+
+    /** The photo that the camera app is asked for, set while the camera is open. */
+    private var photo: OriginalCopy? = null
 
     private var sharedImageHandled = false
     private var folderWork: Job? = null
@@ -246,9 +263,46 @@ class MainViewModel(
         }
     }
 
+    /** Asks where the image for an activity comes from. */
+    fun showImageSources() {
+        choosingImage = true
+    }
+
+    fun hideImageSources() {
+        choosingImage = false
+    }
+
     /** Makes a coloring page of [original]. Its screen converts it, see [imageFactory]. */
-    fun open(original: Uri) {
-        screens = listOf(Screen.Start, Screen.Result(originalCopies.prepare(original)))
+    fun open(original: Uri) = open(originalCopies.prepare(original))
+
+    private fun open(original: OriginalCopy) {
+        choosingImage = false
+        screens = listOf(Screen.Start, Screen.Result(original))
+    }
+
+    /**
+     * Calls [openCamera] with the address that the camera app should write a photo to. The answer goes to [photoTaken].
+     * If there is no camera app, which [openCamera] reports with an [ActivityNotFoundException], a message says so.
+     */
+    fun takePhoto(openCamera: (Uri) -> Unit) {
+        // A second tap can come before the camera covers the sheet.
+        if (photo != null) return
+        val new = originalCopies.prepareForPhoto().also { photo = it }
+        try {
+            openCamera(originalCopies.addressForCamera(new))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No camera app", e)
+            photoTaken(false)
+            message = Message(R.string.no_camera)
+        }
+    }
+
+    /** Makes a coloring page of the photo, unless the user [took] none. */
+    fun photoTaken(took: Boolean) {
+        // Null if Android closed the app while the camera was open. The photo is lost then.
+        val taken = photo ?: return
+        photo = null
+        if (took) open(taken) else taken.delete()
     }
 
     /** Makes a coloring page of the shared image. Back returns to that image. */
@@ -256,12 +310,29 @@ class MainViewModel(
         screens = listOf(Screen.Start, shared, Screen.Result(shared.copy))
     }
 
+    /**
+     * Whether an image in the image folder gets a "Coloring page" button. One that is known to be a coloring page does
+     * not. If its original was deleted, nothing tells it from other images.
+     */
+    fun offersColoringPage(name: String): Boolean = contents.image(name)?.let { it.original == null } ?: false
+
+    /** Makes a coloring page of an image in the image folder. Back returns to the screen the user is on now. */
+    fun makeColoringPage(name: String) {
+        // A second tap can come before the screen of the coloring page covers the image.
+        if (screen is Screen.Result) return
+        val image = contents.image(name) ?: return
+        screens = screens + Screen.Result(originalCopies.prepare(image.uri))
+    }
+
     /** Closes the screen on top. */
     fun back() {
         if (screens.size > 1) screens = screens.dropLast(1)
     }
 
-    override fun onCleared() = screens.filterIsInstance<Screen.NewImage>().forEach { release(it.copy) }
+    override fun onCleared() {
+        photo?.delete()
+        screens.filterIsInstance<Screen.NewImage>().forEach { release(it.copy) }
+    }
 
     /** Once no open screen uses a copy, it is not needed in the cache. It may still be on its way to the folder. */
     private fun release(copy: OriginalCopy) {
@@ -369,9 +440,20 @@ class MainViewModel(
         if (screen in screens) keptImages += screen to name
     }
 
-    fun openCollections() = withFolder(R.string.folder_unreachable) {
+    /** Opens the collections to look at them and change them. */
+    fun openCollections() {
+        choosingImage = false
+        withFolder(R.string.folder_unreachable) {
+            imageFolder.refresh()
+            screens = screens + Screen.Collections
+        }
+    }
+
+    /** Opens the collections to choose an image. Back returns to the sheet with the sources of images. */
+    fun chooseFromCollections() = withFolder(R.string.folder_unreachable) {
         imageFolder.refresh()
-        screens = screens + Screen.Collections
+        // The user can close the sheet while the folder is read.
+        if (imageSourcesShown) screens = screens + Screen.Collections
     }
 
     fun openAllImages() {

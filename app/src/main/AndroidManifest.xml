@@ -44,7 +44,12 @@
 
         </activity>
 
-        <!-- Lets the app an image is shared with read that one file. -->
+        <!--
+            Lets the app an image is shared with read that one file, and the
+            camera app write the photo it is asked for. Taking a photo that way
+            needs no permission, but only as long as this manifest does not
+            declare CAMERA. An app that declares it has to ask the user for it.
+        -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

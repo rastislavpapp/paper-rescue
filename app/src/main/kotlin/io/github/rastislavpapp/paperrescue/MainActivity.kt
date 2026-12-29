@@ -36,15 +36,18 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
+import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
 import io.github.rastislavpapp.paperrescue.printing.DocumentToPrint
 import io.github.rastislavpapp.paperrescue.printing.Printer
 import io.github.rastislavpapp.paperrescue.ui.Action
 import io.github.rastislavpapp.paperrescue.ui.AutomaticListScreen
 import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
+import io.github.rastislavpapp.paperrescue.ui.ChooseImageScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionsScreen
 import io.github.rastislavpapp.paperrescue.ui.DeleteImagesDialog
 import io.github.rastislavpapp.paperrescue.ui.ImageScreen
+import io.github.rastislavpapp.paperrescue.ui.ImageSources
 import io.github.rastislavpapp.paperrescue.ui.PaperRescueTheme
 import io.github.rastislavpapp.paperrescue.ui.PrintTheRestDialog
 import io.github.rastislavpapp.paperrescue.ui.Selecting
@@ -57,7 +60,8 @@ private const val GITHUB_PAGE = "https://github.com/rastislavpapp/paper-rescue"
  * The app's only activity, opened from the launcher or by sharing an image from another app. It shows the screens that
  * [MainViewModel] has open.
  *
- * It also does what needs an activity: opens the system's photo picker, folder picker and print dialog, and the browser.
+ * It also does what needs an activity: opens the system's photo picker, folder picker and print dialog, the camera app
+ * and the browser.
  */
 class MainActivity : ComponentActivity() {
 
@@ -67,6 +71,9 @@ class MainActivity : ComponentActivity() {
     private val pickImage = registerForActivityResult(PickVisualMedia()) { image ->
         if (image != null) model.open(image)
     }
+
+    /** The phone's camera app. As that app takes the photo, this one needs no permission. */
+    private val takePhoto = registerForActivityResult(TakePhoto()) { model.photoTaken(it) }
 
     /** The system folder picker. The answer gives access to that one folder, so it needs no permission either. */
     private val pickFolder = registerForActivityResult(OpenDocumentTree()) { model.folderPicked(it) }
@@ -147,7 +154,8 @@ class MainActivity : ComponentActivity() {
         when (screen) {
             Screen.Start -> StartScreen(
                 snackbars = snackbars,
-                onColoringPage = { pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                imageSources = if (model.imageSourcesShown) imageSources() else null,
+                onColoringPage = model::showImageSources,
                 onCollections = model::openCollections,
                 onGitHub = ::openGitHub
             )
@@ -188,6 +196,7 @@ class MainActivity : ComponentActivity() {
 
             Screen.Collections -> CollectionsScreen(
                 contents = model.contents,
+                choosingImage = model.choosingImage,
                 busy = model.busy,
                 snackbars = snackbars,
                 onBack = ::back,
@@ -199,10 +208,17 @@ class MainActivity : ComponentActivity() {
 
             Screen.AllImages, Screen.Originals -> {
                 val onlyOriginals = screen == Screen.Originals
+                val title = if (onlyOriginals) R.string.originals else R.string.all_images
+                val whenEmpty = if (onlyOriginals) R.string.originals_empty else R.string.all_images_empty
+                val images = if (onlyOriginals) model.contents.originals else model.contents.images
+                if (model.choosingImage) {
+                    ChooseFrom(images, getString(title), whenEmpty, snackbars, labelOriginals = !onlyOriginals)
+                    return
+                }
                 AutomaticListScreen(
-                    title = if (onlyOriginals) R.string.originals else R.string.all_images,
-                    whenEmpty = if (onlyOriginals) R.string.originals_empty else R.string.all_images_empty,
-                    images = if (onlyOriginals) model.contents.originals else model.contents.images,
+                    title = title,
+                    whenEmpty = whenEmpty,
+                    images = images,
                     labelOriginals = !onlyOriginals,
                     selecting = selectingOn(screen),
                     busy = model.busy,
@@ -217,6 +233,11 @@ class MainActivity : ComponentActivity() {
 
             // Null for a moment when the collection was just deleted.
             is Screen.Collection -> model.contents.collection(screen.id)?.let { collection ->
+                if (model.choosingImage) {
+                    val images = model.contents.imagesIn(collection)
+                    ChooseFrom(images, collection.name, R.string.collection_empty_choosing, snackbars)
+                    return
+                }
                 CollectionScreen(
                     collection = collection,
                     images = model.contents.imagesIn(collection),
@@ -257,7 +278,7 @@ class MainActivity : ComponentActivity() {
                 ImageScreen(
                     title = screen.name,
                     image = image,
-                    actions = keptImageActions(screen.name, image),
+                    actions = openedImageActions(screen.name, image),
                     snackbars = snackbars,
                     onBack = ::back,
                     menu = keptImageMenu(screen.name)
@@ -266,6 +287,33 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /** The grid of a collection or list, opened to choose an image from it. */
+    @Composable
+    private fun ChooseFrom(
+        images: List<KeptImage>,
+        title: String,
+        @StringRes whenEmpty: Int,
+        snackbars: SnackbarHostState,
+        labelOriginals: Boolean = true
+    ) = ChooseImageScreen(
+        title = title,
+        whenEmpty = getString(whenEmpty),
+        images = images,
+        labelOriginals = labelOriginals,
+        snackbars = snackbars,
+        onBack = ::back,
+        onChoose = model::makeColoringPage
+    )
+
+    /** While the folder is read to open the collections, no other source can be picked. */
+    private fun imageSources() = ImageSources(
+        enabled = !model.busy,
+        onPhotos = { pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+        onCamera = { model.takePhoto(takePhoto::launch) },
+        onCollections = if (model.folderWasPicked) model::chooseFromCollections else null,
+        onClose = model::hideImageSources
+    )
 
     private fun selectingOn(screen: Screen) = Selecting(
         selected = model.selectionOn(screen),
@@ -313,6 +361,16 @@ class MainActivity : ComponentActivity() {
     /** The view model that prepares the image [screen] shows. It lives as long as the screen. */
     @Composable
     private fun preparationOf(screen: Screen): ImageViewModel = viewModel(factory = model.imageFactory(screen))
+
+    /**
+     * What to do with the image [name], opened from the folder. A coloring page that the user just made and kept has
+     * only [keptImageActions].
+     */
+    private fun openedImageActions(name: String, image: Bitmap?): List<Action> {
+        val coloringPage = Action(R.string.coloring_page) { model.makeColoringPage(name) }
+            .takeIf { image != null && model.offersColoringPage(name) }
+        return listOfNotNull(coloringPage) + keptImageActions(name, image)
+    }
 
     /** No Save, as the image [name] is in the folder already. */
     private fun keptImageActions(name: String, image: Bitmap?): List<Action> {

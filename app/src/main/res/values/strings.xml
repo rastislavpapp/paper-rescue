@@ -30,9 +30,14 @@
     <string name="shared_image">Shared image</string>
     <string name="show_original">Show original</string>
 
+    <string name="photos_on_phone">Photos on this phone</string>
+    <string name="camera">Camera</string>
+    <string name="choose_image">Choose an image</string>
+
     <string name="collections">Collections</string>
     <string name="collections_empty">Collections keep images on one theme together. Create one here, or add an image to one after you make it.</string>
     <string name="collection_empty">This collection has no images yet. To add one, press and hold it in All images.</string>
+    <string name="collection_empty_choosing">This collection has no images yet.</string>
     <string name="new_collection">New collection</string>
     <string name="collection_name">Name</string>
     <string name="create">Create</string>
@@ -89,6 +94,7 @@
     <string name="folder_unreachable">Your image folder could not be opened.</string>
     <string name="folder_picked_late">The folder is ready. Android closed the app in the meantime, so please start again.</string>
     <string name="no_folder_picker">This phone has no way to pick a folder.</string>
+    <string name="no_camera">No camera app found on this phone.</string>
     <string name="no_browser">No browser found on this phone.</string>
 
     <string name="menu">Menu</string>

@@ -16,7 +16,7 @@ import java.util.UUID
 
 /**
  * Exact copies of the images the user opened. Access to a shared or picked image can end at any time, so the app
- * works from its own copy.
+ * works from its own copy. A photo that the user takes for the app needs no copy, as the camera app stores it here.
  */
 class OriginalCopies(private val context: Context) {
 
@@ -28,13 +28,21 @@ class OriginalCopies(private val context: Context) {
 
     /** A place for the copy of [image], still empty. */
     fun prepare(image: Uri) = OriginalCopy(context, image, File(folder, UUID.randomUUID().toString()))
+
+    /** A place for a photo that the user is about to take. The camera app writes it to [addressForCamera]. */
+    fun prepareForPhoto() = OriginalCopy(context, image = null, File(folder, "${UUID.randomUUID()}.jpg"))
+
+    /** Where another app can write [photo], once it is given access. */
+    fun addressForCamera(photo: OriginalCopy): Uri = addressOf(photo.file, context)
 }
 
 /**
  * The app's own copy of [image], in [file]. The file is complete once [make] returns. Call [delete] once nothing needs
  * it anymore.
+ *
+ * For a photo from the camera, [image] is null: the camera app writes [file] itself, so there is nothing to copy.
  */
-class OriginalCopy(private val context: Context, private val image: Uri, val file: File) {
+class OriginalCopy(private val context: Context, private val image: Uri?, val file: File) {
 
     /** The file name the image came with, if any. */
     var name: String? = null
@@ -48,7 +56,7 @@ class OriginalCopy(private val context: Context, private val image: Uri, val fil
 
     /** Copies the image, once however often it is called: a shared image and its coloring page use the same copy. */
     fun make() {
-        if (made) return
+        if (made || image == null) return
         name = nameOf(image)
         val input = context.contentResolver.openInputStream(image) ?: throw IOException("Cannot read $image")
         input.use { from ->
