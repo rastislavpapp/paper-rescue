@@ -1,6 +1,6 @@
 name: release
 
-# Publishes a signed GitHub release for a version tag, such as 0.2.0.
+# Publishes a signed GitHub release for a version tag, such as 0.2.0, on a commit of the main branch.
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+']
@@ -23,9 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The version check and the release notes need the previous tag and the commits since then.
+          # The checks and the release notes need the main branch, the previous tag and the commits since then.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check that the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tag $TAG must be on a commit of the main branch."
+            exit 1
+          fi
 
       - name: Check the version
         run: |
