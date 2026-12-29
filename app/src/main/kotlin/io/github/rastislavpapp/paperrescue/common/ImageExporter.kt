@@ -63,9 +63,6 @@ object ImageExporter {
     private fun copyTo(folder: File, name: String, write: (OutputStream) -> Unit): File =
         File(folder, name).also { it.outputStream().use(write) }
 
-    private fun addressOf(copy: File, context: Context): Uri =
-        FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
-
     /** Android never says when the other app is done reading, so each copy is kept for a day. */
     private fun deleteOldCopies(folder: File) {
         val yesterday = System.currentTimeMillis() - DAY_MILLIS
@@ -102,6 +99,10 @@ object ImageExporter {
         return "coloring-page-$time.png"
     }
 }
+
+/** The address of [file] for another app, which still needs to be given access. */
+internal fun addressOf(file: File, context: Context): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
 /** The content of a PNG file with [image]. */
 internal fun pngOf(image: Bitmap): ByteArray = ByteArrayOutputStream().also { writePng(image, it) }.toByteArray()

@@ -39,11 +39,17 @@ import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 
-/** "All images", then "Originals" if there are any, then all collections with the last used one first. */
+/**
+ * "All images", then "Originals" if there are any, then all collections with the last used one first.
+ *
+ * With [choosingImage], the user is here to choose an image, so nothing can be changed. If there are no images at all,
+ * the screen says so instead of listing empty collections.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionsScreen(
     contents: FolderContents,
+    choosingImage: Boolean,
     busy: Boolean,
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
@@ -68,21 +74,27 @@ fun CollectionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.collections)) },
+                title = { Text(stringResource(if (choosingImage) R.string.choose_image else R.string.collections)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                     }
                 },
                 actions = {
-                    TextButton(onClick = { naming = true }, enabled = !busy) {
-                        Text(stringResource(R.string.new_collection))
+                    if (!choosingImage) {
+                        TextButton(onClick = { naming = true }, enabled = !busy) {
+                            Text(stringResource(R.string.new_collection))
+                        }
                     }
                 }
             )
         },
         snackbarHost = { SnackbarHost(snackbars) }
     ) { insets ->
+        if (choosingImage && contents.images.isEmpty()) {
+            EmptyScreenText(stringResource(R.string.all_images_empty), insets)
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(insets),
             contentPadding = PaddingValues(16.dp),
@@ -100,7 +112,7 @@ fun CollectionsScreen(
                     }
                 }
             }
-            if (contents.collections.isEmpty()) {
+            if (contents.collections.isEmpty() && !choosingImage) {
                 item {
                     Text(
                         stringResource(R.string.collections_empty),

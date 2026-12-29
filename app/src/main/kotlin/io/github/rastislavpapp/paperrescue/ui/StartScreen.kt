@@ -53,11 +53,15 @@ import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 import kotlinx.coroutines.launch
 
-/** One big card per activity, and a sidebar for everything else. */
+/**
+ * One big card per activity, and a sidebar for everything else. While [imageSources] is set, a sheet over them asks
+ * where the image for an activity comes from.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartScreen(
     snackbars: SnackbarHostState,
+    imageSources: ImageSources?,
     onColoringPage: () -> Unit,
     onCollections: () -> Unit,
     onGitHub: () -> Unit
@@ -82,7 +86,8 @@ fun StartScreen(
                     }
                 )
             },
-            snackbarHost = { SnackbarHost(snackbars) }
+            // The sheet would cover a message here, so it shows messages itself.
+            snackbarHost = { if (imageSources == null) SnackbarHost(snackbars) }
         ) { insets ->
             Column(
                 modifier = Modifier
@@ -125,6 +130,8 @@ fun StartScreen(
             }
         }
     }
+
+    imageSources?.let { ImageSourcesSheet(it, snackbars) }
 }
 
 /** Slides in from the left, by the hamburger button or by a swipe. */
