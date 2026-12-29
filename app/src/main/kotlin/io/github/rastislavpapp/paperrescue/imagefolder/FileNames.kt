@@ -28,15 +28,27 @@ private const val LONGEST_BASE_BYTES = 200
 internal class PairOfNames(val original: String, val coloringPage: String)
 
 /** Names for an original and its coloring page, neither of them in [taken]. */
-internal fun unusedNames(original: OriginalCopy, taken: Set<String>): PairOfNames {
+internal fun unusedNames(original: OriginalCopy, taken: Set<String>): PairOfNames =
+    namesFor(original).first { !taken.containsName(it.original) && !taken.containsName(it.coloringPage) }
+
+/** A name for an image that is stored without a coloring page beside it. It is not in [taken]. */
+internal fun unusedName(original: OriginalCopy, taken: Set<String>): String =
+    namesFor(original).map { it.original }.first { !taken.containsName(it) }
+
+/** A name for a coloring page of the image that has the name [original] in the folder. It is not in [taken]. */
+internal fun unusedColoringPageName(original: String, taken: Set<String>): String =
+    numbered(usableBase(original.substringBeforeLast('.'))).map(::coloringPageName).first { !taken.containsName(it) }
+
+private fun coloringPageName(base: String) = "$base-coloring-page.png"
+
+/** The names to try for an original and its coloring page, the best first. */
+private fun namesFor(original: OriginalCopy): Sequence<PairOfNames> {
     val name = original.name.orEmpty()
     val named = name.substringAfterLast('.', "").takeIf { it.lowercase() in EXTENSIONS }
     val extension = named ?: extensionFromContent(original) ?: "jpg"
     val base = usableBase(if (named == null) name else name.substringBeforeLast('.'))
 
-    return numbered(base)
-        .map { PairOfNames("$it.$extension", "$it-coloring-page.png") }
-        .first { !taken.containsName(it.original) && !taken.containsName(it.coloringPage) }
+    return numbered(base).map { PairOfNames("$it.$extension", coloringPageName(it)) }
 }
 
 /** castle, castle-2, castle-3... */

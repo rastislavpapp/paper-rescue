@@ -27,13 +27,13 @@ import io.github.rastislavpapp.paperrescue.common.ImageLoader
 import io.github.rastislavpapp.paperrescue.common.OriginalCopies
 import io.github.rastislavpapp.paperrescue.common.OriginalCopy
 import io.github.rastislavpapp.paperrescue.common.PageProgress
+import io.github.rastislavpapp.paperrescue.common.pngOf
 import io.github.rastislavpapp.paperrescue.common.toColoringPage
-import io.github.rastislavpapp.paperrescue.common.writePng
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageFolder
-import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
+import io.github.rastislavpapp.paperrescue.imagefolder.KeptFile
 import io.github.rastislavpapp.paperrescue.printing.DocumentToPrint
 import io.github.rastislavpapp.paperrescue.printing.ImageToPrint
 import kotlinx.coroutines.CancellationException
@@ -42,7 +42,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -50,13 +49,22 @@ sealed interface Screen {
     data object Start : Screen
 
     /**
-     * A new coloring page made from [original], not in the image folder until the user keeps it. [copy] is the app's
-     * copy of the original, which goes once the screen closes.
+     * An image that is not in the image folder until the user keeps it. [copy] is the app's copy of what the user
+     * brought in. It goes once no open screen uses it.
      */
-    data class Result(val original: Uri, val copy: OriginalCopy) : Screen
+    sealed interface NewImage : Screen {
+        val copy: OriginalCopy
+    }
+
+    /** An image that another app shared, as it is. */
+    data class Shared(override val copy: OriginalCopy) : NewImage
+
+    /** A new coloring page, made from [copy]. */
+    data class Result(override val copy: OriginalCopy) : NewImage
 
     data object Collections : Screen
     data object AllImages : Screen
+    data object Originals : Screen
     data class Collection(val id: String) : Screen
 
     /** An image in the image folder, by file name. */
@@ -71,13 +79,18 @@ sealed interface ImagesToAdd {
      */
     data class InFolder(val names: List<String>, val movedFrom: String? = null) : ImagesToAdd
 
-    /** The new coloring page of [result], which is kept first. */
-    class NewColoringPage(val result: Screen.Result, val image: Bitmap) : ImagesToAdd
+    /** The image on [screen], which is kept first. */
+    sealed interface New : ImagesToAdd {
+        val screen: Screen.NewImage
+    }
+
+    class SharedImage(override val screen: Screen.Shared) : New
+    class NewColoringPage(override val screen: Screen.Result, val image: Bitmap) : New
 }
 
 /**
- * What the user is asked to choose a collection for: images in the image folder, by file name, or the new coloring page
- * on screen if [images] is null. If [movedFrom] is set, the images are moved from the collection with that id.
+ * What the user is asked to choose a collection for: images in the image folder, by file name, or the new image on
+ * screen if [images] is null. If [movedFrom] is set, the images are moved from the collection with that id.
  */
 data class Choosing(val images: List<String>?, val movedFrom: String? = null) {
 
@@ -90,7 +103,7 @@ data class Choosing(val images: List<String>?, val movedFrom: String? = null) {
 
 /**
  * Runs the app behind its screens: knows which [screens] are open, and does what the user asks for on them, such as
- * making a coloring page, keeping it or changing a collection.
+ * making a coloring page, keeping an image or changing a collection.
  *
  * [MainActivity] shows what the properties here say, and calls the functions when the user does something. Sharing,
  * checking images before they print, and changes in the image folder run in the background, one at a time, with [busy]
@@ -111,9 +124,11 @@ class MainViewModel(
     var screens: List<Screen>
         get() = _screens
         private set(value) {
-            val closed = (_screens - value.toSet()).filterIsInstance<Screen.Result>()
-            closed.forEach { release(it.copy) }
-            keptResults -= closed
+            val closed = (_screens - value.toSet()).filterIsInstance<Screen.NewImage>()
+            // A shared image and its coloring page use the same copy.
+            val stillUsed = value.filterIsInstance<Screen.NewImage>().map { it.copy }
+            (closed.map { it.copy } - stillUsed.toSet()).forEach(::release)
+            keptImages -= closed.toSet()
             // The selection and any open question were about the screen that was on top.
             if (value.last() != _screens.last()) {
                 selection = null
@@ -130,13 +145,13 @@ class MainViewModel(
      * The screens Back goes through. A shared image hides the start screen below it, so that Back leaves the app for
      * the one that shared the image.
      */
-    val backStack: List<Screen> get() = if (openedByShare) screens.drop(1) else screens
+    val backStack: List<Screen> get() = if (screens.any { it is Screen.Shared }) screens.drop(1) else screens
 
-    /** The file names of the results on screen that are in the image folder now. */
-    private var keptResults by mutableStateOf(mapOf<Screen.Result, String>())
+    /** The file names of the new images on open screens that are in the image folder now. */
+    private var keptImages by mutableStateOf(mapOf<Screen.NewImage, String>())
 
-    /** The name of [result] in the image folder, once the user has kept it. */
-    fun keptAs(result: Screen.Result): String? = keptResults[result]
+    /** The name in the image folder of the image on [screen], once the user has kept it. */
+    fun keptAs(screen: Screen.NewImage): String? = keptImages[screen]
 
     /** The image folder at the last look. */
     val contents: FolderContents get() = imageFolder.contents ?: NOTHING
@@ -148,6 +163,7 @@ class MainViewModel(
     private val selectable: List<String>
         get() = when (val screen = screen) {
             Screen.AllImages -> contents.images.map { it.name }
+            Screen.Originals -> contents.originals.map { it.name }
             is Screen.Collection ->
                 contents.collection(screen.id)?.let(contents::imagesIn).orEmpty().map { it.name }
             else -> emptyList()
@@ -205,10 +221,6 @@ class MainViewModel(
     var documentToPrint by mutableStateOf<DocumentToPrint?>(null)
         private set
 
-    /** True while an image another app shared is on screen, see [backStack]. */
-    var openedByShare = false
-        private set
-
     private var sharedImageHandled = false
     private var folderWork: Job? = null
 
@@ -220,21 +232,28 @@ class MainViewModel(
         val afterPicking: suspend () -> Unit
     )
 
-    /** Opens an image shared from another app. Later calls do nothing: the intent outlives a rotation. */
+    /**
+     * Shows an image shared from another app, so that the user can choose what to do with it. Later calls do nothing:
+     * the intent outlives a rotation.
+     */
     fun openSharedImage(image: Uri?) {
         if (sharedImageHandled) return
         sharedImageHandled = true
         if (image == null) {
             message = Message(R.string.open_failed)
         } else {
-            openedByShare = true
-            open(image)
+            screens = listOf(Screen.Start, Screen.Shared(originalCopies.prepare(image)))
         }
     }
 
     /** Makes a coloring page of [original]. Its screen converts it, see [imageFactory]. */
     fun open(original: Uri) {
-        screens = listOf(Screen.Start, Screen.Result(original, originalCopies.prepare()))
+        screens = listOf(Screen.Start, Screen.Result(originalCopies.prepare(original)))
+    }
+
+    /** Makes a coloring page of the shared image. Back returns to that image. */
+    fun makeColoringPage(shared: Screen.Shared) {
+        screens = listOf(Screen.Start, shared, Screen.Result(shared.copy))
     }
 
     /** Closes the screen on top. */
@@ -242,18 +261,18 @@ class MainViewModel(
         if (screens.size > 1) screens = screens.dropLast(1)
     }
 
-    override fun onCleared() = screens.filterIsInstance<Screen.Result>().forEach { release(it.copy) }
+    override fun onCleared() = screens.filterIsInstance<Screen.NewImage>().forEach { release(it.copy) }
 
-    /** Once its screen closes, a copy is not needed in the cache. It may still be on its way to the folder. */
+    /** Once no open screen uses a copy, it is not needed in the cache. It may still be on its way to the folder. */
     private fun release(copy: OriginalCopy) {
         val work = folderWork
         if (work == null) copy.delete() else work.invokeOnCompletion { copy.delete() }
     }
 
-    /** Keeps the coloring page and its original, in no collection. */
-    fun save(coloringPage: ImagesToAdd.NewColoringPage) = withFolder(R.string.save_failed) {
-        keep(coloringPage)
-        message = Message(R.string.saved)
+    /** Keeps a new image, in no collection. With a coloring page, that includes its original. */
+    fun save(image: ImagesToAdd.New) = withFolder(R.string.save_failed) {
+        val alreadyThere = keep(image).wasThere
+        message = Message(if (alreadyThere) R.string.already_saved else R.string.saved)
     }
 
     /** Starts with nothing selected. */
@@ -277,7 +296,7 @@ class MainViewModel(
     }
 
     /**
-     * Asks for a collection to add [images] to, or the new coloring page on screen if that is null. The answer goes to
+     * Asks for a collection to add [images] to, or the new image on screen if that is null. The answer goes to
      * [addTo] or [addToNewCollection].
      */
     fun chooseCollection(images: List<String>? = null) = choose(Choosing(images))
@@ -318,7 +337,7 @@ class MainViewModel(
         withFolder(if (movedFrom == null) R.string.add_failed else R.string.change_failed) {
             val names = when (images) {
                 is ImagesToAdd.InFolder -> images.names
-                is ImagesToAdd.NewColoringPage -> listOf(keep(images))
+                is ImagesToAdd.New -> listOf(keep(images).name)
             }
             val added = addByName(names, movedFrom)
             message = when {
@@ -331,13 +350,23 @@ class MainViewModel(
         }
     }
 
-    /** Puts the coloring page in the image folder, once however often it is asked. Returns its name there. */
-    private suspend fun keep(coloringPage: ImagesToAdd.NewColoringPage): String {
-        val result = coloringPage.result
-        keptAs(result)?.let { return it }
-        val name = imageFolder.keep(coloringPage.image, result.copy).name
-        if (result in screens) keptResults += result to name
-        return name
+    /** Puts a new image in the image folder, unless it is there. */
+    private suspend fun keep(new: ImagesToAdd.New): KeptFile {
+        keptAs(new.screen)?.let { return KeptFile(it, wasThere = true) }
+        return when (new) {
+            is ImagesToAdd.SharedImage -> imageFolder.keep(new.screen.copy).also { nowKept(new.screen, it.name) }
+            is ImagesToAdd.NewColoringPage -> {
+                val files = imageFolder.keep(new.image, new.screen.copy)
+                nowKept(new.screen, files.coloringPage)
+                // If the original was shared to the app, its screen is still open below.
+                nowKept(Screen.Shared(new.screen.copy), files.original)
+                KeptFile(files.coloringPage, files.wereThere)
+            }
+        }
+    }
+
+    private fun nowKept(screen: Screen.NewImage, name: String) {
+        if (screen in screens) keptImages += screen to name
     }
 
     fun openCollections() = withFolder(R.string.folder_unreachable) {
@@ -347,6 +376,10 @@ class MainViewModel(
 
     fun openAllImages() {
         screens = screens + Screen.AllImages
+    }
+
+    fun openOriginals() {
+        screens = screens + Screen.Originals
     }
 
     fun openCollection(collection: String) {
@@ -364,10 +397,9 @@ class MainViewModel(
     fun imageFactory(screen: Screen): ViewModelProvider.Factory? = when (screen) {
         is Screen.Result -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) { report ->
             report(PageProgress())
-            screen.copy.copyFrom(screen.original)
-            val copy = Uri.fromFile(screen.copy.file)
-            toColoringPage(ImageLoader.load(context, copy, maxSide = ImageLoader.A4_LONG_SIDE_AT_300_DPI), report)
+            toColoringPage(load(screen.copy), report)
         }
+        is Screen.Shared -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) { load(screen.copy) }
         is Screen.Kept -> {
             val file = contents.image(screen.name)?.uri
             ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) {
@@ -378,6 +410,11 @@ class MainViewModel(
         else -> null
     }
 
+    private fun load(copy: OriginalCopy): Bitmap {
+        copy.make()
+        return ImageLoader.load(context, Uri.fromFile(copy.file), maxSide = ImageLoader.A4_LONG_SIDE_AT_300_DPI)
+    }
+
     private fun couldNotOpen(screen: Screen) {
         val work = folderWork
         if (work != null && work.isActive) {
@@ -385,7 +422,6 @@ class MainViewModel(
             work.invokeOnCompletion { if (screen in screens) couldNotOpen(screen) }
             return
         }
-        if (screen is Screen.Result) openedByShare = false
         screens = screens.filter { it != screen }
         message = Message(R.string.open_failed)
     }
@@ -440,7 +476,9 @@ class MainViewModel(
         deletion = null
         // Another folder can have other images under the same names, so there the user has to ask again.
         withFolder(R.string.delete_failed, afterPicking = imageFolder::refresh) {
-            imageFolder.deleteImages(confirmed.files)
+            // An original can have got another coloring page since the app asked.
+            val stillAllowed = Deletion(confirmed.images, contents, confirmed.withOriginals).files
+            imageFolder.deleteImages(confirmed.files intersect stillAllowed)
             endSelection()
             closeOpened(confirmed.images)
         }
@@ -462,11 +500,12 @@ class MainViewModel(
     /** Prints a new coloring page. [name] is for the print job. */
     fun print(coloringPage: ImagesToAdd.NewColoringPage, name: String) {
         val image = coloringPage.image
-        val toPrint = ImageToPrint(name, Size(image.width, image.height)) {
-            ByteArrayOutputStream().also { writePng(image, it) }.toByteArray()
-        }
+        val toPrint = ImageToPrint(name, Size(image.width, image.height)) { pngOf(image) }
         documentToPrint = DocumentToPrint(name, listOf(toPrint))
     }
+
+    /** Prints a shared image, exactly as it is. [name] is for the print job. */
+    fun print(shared: Screen.Shared, name: String) = print(mapOf(name to Uri.fromFile(shared.copy.file)), name)
 
     /** Prints all images of a collection. */
     fun printCollection(collection: String) {
@@ -481,10 +520,14 @@ class MainViewModel(
      */
     fun printKept(names: List<String>, documentName: String) {
         val images = names.mapNotNull(contents::image)
-        if (images.isEmpty()) return
+        if (images.isNotEmpty()) print(images.associate { it.name to it.uri }, documentName)
+    }
+
+    /** [images] are image files by name. */
+    private fun print(images: Map<String, Uri>, documentName: String) {
         val asking = screen
         whileBusy {
-            val readable = withContext(Dispatchers.IO) { images.mapNotNull(::toPrint) }
+            val readable = withContext(Dispatchers.IO) { images.mapNotNull { (name, file) -> toPrint(name, file) } }
             // The user can go back while the images are checked.
             if (screen !== asking) return@whileBusy
             val document = DocumentToPrint(documentName, readable)
@@ -499,14 +542,13 @@ class MainViewModel(
     }
 
     /** Null if the image cannot be read. */
-    private fun toPrint(image: KeptImage): ImageToPrint? = try {
-        ImageToPrint(image.name, ImageLoader.sizeOf(context, image.uri)) {
-            val input = context.contentResolver.openInputStream(image.uri)
-                ?: throw IOException("Cannot read ${image.name}")
+    private fun toPrint(name: String, file: Uri): ImageToPrint? = try {
+        ImageToPrint(name, ImageLoader.sizeOf(context, file)) {
+            val input = context.contentResolver.openInputStream(file) ?: throw IOException("Cannot read $name")
             input.use { it.readBytes() }
         }
     } catch (e: Exception) {
-        Log.w(TAG, "Cannot read ${image.name}", e)
+        Log.w(TAG, "Cannot read $name", e)
         null
     }
 
@@ -526,15 +568,19 @@ class MainViewModel(
     /** Call when the user comes back to the app, as other apps can change the image folder. */
     fun refresh() {
         // While the folder picker is open, its answer comes next.
-        if (busy || waitingForFolder != null || screens.none { it.showsFolder }) return
+        if (busy || waitingForFolder != null) return
+        val showsFolder = screens.any { it.showsFolder }
+        if (!showsFolder && keptImages.isEmpty()) return
         viewModelScope.launch {
             try {
                 imageFolder.refresh()
                 forgetMissing()
             } catch (e: FolderUnreachable) {
                 Log.w(TAG, "The image folder is gone", e)
-                screens = screens.filter { !it.showsFolder }
-                message = Message(R.string.folder_unreachable)
+                if (showsFolder) {
+                    screens = screens.filter { !it.showsFolder }
+                    message = Message(R.string.folder_unreachable)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -545,22 +591,25 @@ class MainViewModel(
 
     private val Screen.showsFolder: Boolean
         get() = when (this) {
-            Screen.Start, is Screen.Result -> false
-            Screen.Collections, Screen.AllImages, is Screen.Collection, is Screen.Kept -> true
+            Screen.Start, is Screen.NewImage -> false
+            Screen.Collections, Screen.AllImages, Screen.Originals, is Screen.Collection, is Screen.Kept -> true
         }
 
     /**
-     * Closes the screens of images and collections that are gone. Such images also leave the selection and the choice of
-     * a collection, and either one ends if that leaves it without images.
+     * Closes the screens of images and collections that are gone, and the list of originals if none are left. Images
+     * that are gone also leave the selection and the choice of a collection, and either one ends if that leaves it
+     * without images. If a kept image is gone while its [Screen.NewImage] is open, the user can keep it again there.
      */
     private fun forgetMissing() {
         screens = screens.filter {
             when (it) {
+                Screen.Originals -> contents.originals.isNotEmpty()
                 is Screen.Collection -> contents.collection(it.id) != null
                 is Screen.Kept -> contents.image(it.name) != null
                 else -> true
             }
         }
+        keptImages = keptImages.filterValues { contents.image(it) != null }
         // Otherwise a later image with the same name would come up selected.
         if (!selection.isNullOrEmpty()) selection = selected.toSet().ifEmpty { null }
         choosing = choosing?.only(contents)

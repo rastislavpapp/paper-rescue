@@ -329,6 +329,47 @@ class CollectionActionsTest : AppTest() {
     }
 
     @Test
+    fun `an original stays while a coloring page that is not deleted uses it, and is not offered`() {
+        useFolderWith(originals = CASTLES + (A to CASTLE) + (OLAF_PAGE to OLAF))
+
+        model.askToDelete(setOf(CASTLE_PAGE))
+        assertEquals(emptySet<String>(), model.deletion!!.originals)
+        model.askToDelete(setOf(CASTLE_PAGE, OLAF_PAGE))
+        assertEquals(setOf(OLAF), model.deletion!!.originals)
+        model.includeOriginals(true)
+        doAndWait { model.confirmDeletion() }
+
+        assertEquals(setOf(CASTLE, A, "collections.json"), folder.names)
+        assertEquals(CASTLE, model.contents.image(A)!!.original)
+    }
+
+    @Test
+    fun `an original stays if a new coloring page of it appears while the question is open`() {
+        useFolderWith(originals = CASTLES)
+        model.askToDelete(setOf(CASTLE_PAGE))
+        model.includeOriginals(true)
+        folder.gain(A, redImage())
+        val pairs = """"$CASTLE_PAGE": "$CASTLE", "$A": "$CASTLE""""
+        folder.gain("collections.json", """{ "version": 1, "originals": { $pairs }, "collections": [] }""".toByteArray())
+        refresh()
+
+        doAndWait { model.confirmDeletion() }
+
+        assertEquals(setOf(CASTLE, A, "collections.json"), folder.names)
+    }
+
+    @Test
+    fun `an original goes with the last of its coloring pages`() {
+        useFolderWith(originals = CASTLES + (A to CASTLE))
+
+        model.askToDelete(setOf(CASTLE_PAGE, A))
+        model.includeOriginals(true)
+        doAndWait { model.confirmDeletion() }
+
+        assertEquals(setOf("collections.json"), folder.names)
+    }
+
+    @Test
     fun `images that could not be deleted stay selected, the others are gone`() {
         useFolderWith("Frozen" to listOf(A, B, C))
         model.openCollection("Frozen")

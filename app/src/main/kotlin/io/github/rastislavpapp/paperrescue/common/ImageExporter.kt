@@ -16,6 +16,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import io.github.rastislavpapp.paperrescue.MainActivity
 import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -102,7 +103,10 @@ object ImageExporter {
     }
 }
 
-internal fun writePng(image: Bitmap, output: OutputStream) {
+/** The content of a PNG file with [image]. */
+internal fun pngOf(image: Bitmap): ByteArray = ByteArrayOutputStream().also { writePng(image, it) }.toByteArray()
+
+private fun writePng(image: Bitmap, output: OutputStream) {
     val ignoredByPng = 100
     if (!image.compress(Bitmap.CompressFormat.PNG, ignoredByPng, output)) {
         throw IOException("Cannot write the image")

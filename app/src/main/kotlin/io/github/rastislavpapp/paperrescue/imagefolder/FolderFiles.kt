@@ -12,15 +12,26 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.util.Log
 import java.io.FileDescriptor
 import java.io.IOException
 import java.io.OutputStream
 import java.io.SyncFailedException
 
+private const val TAG = "PaperRescue"
+
 /** The image folder is gone, or the app may not read it (anymore). This says nothing about what is in it. */
 class FolderUnreachable(cause: Exception? = null) : IOException("Cannot read the image folder", cause)
 
-internal class FolderFile(val name: String, val uri: Uri, val type: String, val modified: Long)
+/** [size] is in bytes, or null if the storage does not tell. */
+internal class FolderFile(val name: String, val uri: Uri, val type: String, val modified: Long, val size: Long?) {
+
+    /**
+     * Hidden files do not count as images. A dot hides a file, and Android also puts one before the names of images in
+     * the trash.
+     */
+    val isImage: Boolean get() = type.startsWith("image/") && !name.startsWith(".")
+}
 
 /** Plain file operations in the picked folder, through the system's Storage Access Framework. */
 internal class FolderFiles(private val resolver: ContentResolver, private val address: Uri) {
@@ -42,6 +53,18 @@ internal class FolderFiles(private val resolver: ContentResolver, private val ad
     fun read(file: FolderFile): ByteArray = reading {
         val input = resolver.openInputStream(file.uri) ?: throw FolderUnreachable()
         input.use { it.readBytes() }
+    }
+
+    /** Whether the file holds exactly [content]. False if it cannot be read, or its size is unknown. */
+    fun holds(file: FolderFile, content: Content): Boolean {
+        if (file.size != content.size) return false
+        return try {
+            resolver.openInputStream(file.uri)?.use(content::isSameAs) ?: false
+        } catch (e: Exception) {
+            // Storing the image twice is better than not at all.
+            Log.w(TAG, "Cannot compare with ${file.name}", e)
+            false
+        }
     }
 
     /** Creates a file with all of its content, or none at all. */
@@ -92,7 +115,8 @@ internal class FolderFiles(private val resolver: ContentResolver, private val ad
             Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_MIME_TYPE,
-            Document.COLUMN_LAST_MODIFIED
+            Document.COLUMN_LAST_MODIFIED,
+            Document.COLUMN_SIZE
         )
         val rows = resolver.query(uri, columns, null, null, null) ?: throw FolderUnreachable()
         return rows.use {
@@ -102,7 +126,8 @@ internal class FolderFiles(private val resolver: ContentResolver, private val ad
             buildList {
                 while (it.moveToNext()) {
                     val file = DocumentsContract.buildDocumentUriUsingTree(address, it.getString(0))
-                    add(FolderFile(it.getString(1), file, it.getString(2).orEmpty(), it.getLong(3)))
+                    val size = if (it.isNull(4)) null else it.getLong(4)
+                    add(FolderFile(it.getString(1), file, it.getString(2).orEmpty(), it.getLong(3), size))
                 }
             }
         }

@@ -39,7 +39,7 @@ import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
 import io.github.rastislavpapp.paperrescue.printing.DocumentToPrint
 import io.github.rastislavpapp.paperrescue.printing.Printer
 import io.github.rastislavpapp.paperrescue.ui.Action
-import io.github.rastislavpapp.paperrescue.ui.AllImagesScreen
+import io.github.rastislavpapp.paperrescue.ui.AutomaticListScreen
 import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
 import io.github.rastislavpapp.paperrescue.ui.CollectionScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionsScreen
@@ -152,6 +152,19 @@ class MainActivity : ComponentActivity() {
                 onGitHub = ::openGitHub
             )
 
+            is Screen.Shared -> {
+                val image = preparationOf(screen).image
+                val title = model.keptAs(screen) ?: getString(R.string.shared_image)
+                ImageScreen(
+                    title = title,
+                    image = image,
+                    actions = if (image == null) emptyList() else sharedImageActions(screen, title),
+                    snackbars = snackbars,
+                    onBack = ::back
+                )
+                CollectionChoice(ImagesToAdd.SharedImage(screen))
+            }
+
             // Once kept, it is shown as the kept image, without its view model and image going.
             is Screen.Result -> {
                 val preparation = preparationOf(screen)
@@ -179,13 +192,18 @@ class MainActivity : ComponentActivity() {
                 snackbars = snackbars,
                 onBack = ::back,
                 onAllImages = model::openAllImages,
+                onOriginals = model::openOriginals,
                 onCollection = model::openCollection,
                 onCreate = model::createCollection
             )
 
-            Screen.AllImages -> {
-                AllImagesScreen(
-                    images = model.contents.images,
+            Screen.AllImages, Screen.Originals -> {
+                val onlyOriginals = screen == Screen.Originals
+                AutomaticListScreen(
+                    title = if (onlyOriginals) R.string.originals else R.string.all_images,
+                    whenEmpty = if (onlyOriginals) R.string.originals_empty else R.string.all_images_empty,
+                    images = if (onlyOriginals) model.contents.originals else model.contents.images,
+                    labelOriginals = !onlyOriginals,
                     selecting = selectingOn(screen),
                     busy = model.busy,
                     snackbars = snackbars,
@@ -257,11 +275,11 @@ class MainActivity : ComponentActivity() {
         onEnd = model::endSelection
     )
 
-    /** Asks for a collection if [MainViewModel.choosing] says so. [coloringPage] is the new one on screen, if any. */
+    /** Asks for a collection if [MainViewModel.choosing] says so. [newImage] is the one on screen, if any. */
     @Composable
-    private fun CollectionChoice(coloringPage: ImagesToAdd.NewColoringPage? = null) {
+    private fun CollectionChoice(newImage: ImagesToAdd.New? = null) {
         val choosing = model.choosing ?: return
-        val images = choosing.images?.let { ImagesToAdd.InFolder(it, choosing.movedFrom) } ?: coloringPage ?: return
+        val images = choosing.images?.let { ImagesToAdd.InFolder(it, choosing.movedFrom) } ?: newImage ?: return
         ChooseCollectionDialog(
             title = if (choosing.movedFrom == null) R.string.add_to_collection else R.string.move_to_collection,
             contents = model.contents,
@@ -269,6 +287,18 @@ class MainActivity : ComponentActivity() {
             onChoose = { model.addTo(it, images) },
             onNew = { model.addToNewCollection(it, images) },
             onCancel = model::cancelChoosing
+        )
+    }
+
+    /** The image is shown under [title]. Save is not offered once it is in the image folder. */
+    private fun sharedImageActions(shared: Screen.Shared, title: String): List<Action> {
+        val keptAs = model.keptAs(shared)
+        val save = Action(R.string.save, enabled = !model.busy) { model.save(ImagesToAdd.SharedImage(shared)) }
+        return listOfNotNull(
+            Action(R.string.coloring_page) { model.makeColoringPage(shared) },
+            Action(R.string.print, enabled = !model.busy) { model.print(shared, title) },
+            Action(R.string.add_to_collection, enabled = !model.busy) { model.chooseCollection(keptAs?.let(::listOf)) },
+            save.takeIf { keptAs == null }
         )
     }
 

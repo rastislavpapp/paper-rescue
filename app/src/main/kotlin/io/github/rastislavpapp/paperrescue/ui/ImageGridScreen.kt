@@ -8,6 +8,7 @@
 package io.github.rastislavpapp.paperrescue.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,9 +38,16 @@ import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
 import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
 
+/**
+ * "All images" or "Originals". The app fills them by itself, so the user cannot add or remove images, only delete them
+ * from the phone. With [labelOriginals], a label tells originals from other images.
+ */
 @Composable
-fun AllImagesScreen(
+fun AutomaticListScreen(
+    @StringRes title: Int,
+    @StringRes whenEmpty: Int,
     images: List<KeptImage>,
+    labelOriginals: Boolean,
     selecting: Selecting,
     busy: Boolean,
     snackbars: SnackbarHostState,
@@ -48,9 +56,10 @@ fun AllImagesScreen(
     selectionActions: List<Action>,
     imageMenu: (name: String) -> List<Action>
 ) = ImageGridScreen(
-    title = stringResource(R.string.all_images),
+    title = stringResource(title),
     images = images,
-    whenEmpty = stringResource(R.string.all_images_empty),
+    labelOriginals = labelOriginals,
+    whenEmpty = stringResource(whenEmpty),
     selecting = selecting,
     busy = busy,
     snackbars = snackbars,
@@ -140,6 +149,7 @@ private fun ImageGridScreen(
     onOpen: (name: String) -> Unit,
     selectionActions: List<Action>,
     imageMenu: (name: String) -> List<Action>,
+    labelOriginals: Boolean = true,
     moreSelectionActions: List<Action> = emptyList(),
     mainAction: Action? = null,
     menu: List<Action> = emptyList()
@@ -180,6 +190,7 @@ private fun ImageGridScreen(
         } else {
             ImageGrid(
                 images = images,
+                labelOriginals = labelOriginals,
                 selected = selected.orEmpty(),
                 insets = insets,
                 onClick = if (selected != null) selecting.onToggle else onOpen,

@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 
 internal const val CASTLE = "castle.png"
 internal const val CASTLE_PAGE = "castle-coloring-page.png"
@@ -51,6 +52,9 @@ abstract class AppTest {
             return ViewModelProvider.create(store)[ImageViewModel::class].image
         }
 
+    /** The shared image on screen, as the screen hands it over for keeping. */
+    protected fun sharedImage() = ImagesToAdd.SharedImage(model.screen as Screen.Shared)
+
     /** The new coloring page on screen, as the screen hands it over for keeping. */
     protected fun newColoringPage() = ImagesToAdd.NewColoringPage(model.screen as Screen.Result, imageOnScreen!!)
 
@@ -58,6 +62,7 @@ abstract class AppTest {
     protected fun imagesToAdd(): ImagesToAdd = when (val screen = model.screen) {
         is Screen.Kept -> ImagesToAdd.InFolder(listOf(screen.name))
         is Screen.Result -> model.keptAs(screen)?.let { ImagesToAdd.InFolder(listOf(it)) } ?: newColoringPage()
+        is Screen.Shared -> model.keptAs(screen)?.let { ImagesToAdd.InFolder(listOf(it)) } ?: sharedImage()
         else -> error("No image on $screen")
     }
 
@@ -76,17 +81,29 @@ abstract class AppTest {
         waitUntil { imageOnScreen != null }
     }
 
+    /** Another app shares [image] to this one. */
+    protected fun receive(image: Uri) {
+        model.openSharedImage(image)
+        waitUntil { imageOnScreen != null }
+    }
+
     protected fun pickFolder() {
         model.folderPickerOpened()
         model.folderPicked(folder.address)
         waitUntil { !model.busy }
     }
 
+    /** The app's own copies of the images the user opened. */
+    protected fun cachedCopies() = File(app.cacheDir, "originals").list()!!.toList()
+
     /** For tests that are not about choosing the folder. */
     protected fun useFolder() = pickFolder()
 
     /** Thin, because converting enlarges it to 2100 pixels wide: a square one would take seconds in every test. */
     protected fun redImage(): Bitmap = createBitmap(100, 1).apply { eraseColor(Color.RED) }
+
+    /** Another image than [redImage], also as a coloring page. */
+    protected fun tallerImage(): Bitmap = createBitmap(100, 2).apply { eraseColor(Color.RED) }
 
     /** Runs the main thread until [condition] holds, as background work reports back to it. */
     protected fun waitUntil(condition: () -> Boolean) {
@@ -126,7 +143,7 @@ abstract class AppTest {
 
     /** What happens when the user comes back from another app. */
     protected fun refresh() {
-        if (model.screen == Screen.Start || model.screen is Screen.Result) openCollections()
+        if (model.screen == Screen.Start || model.screen is Screen.NewImage) openCollections()
         val before = model.contents
         model.refresh()
         waitUntil { model.contents !== before }

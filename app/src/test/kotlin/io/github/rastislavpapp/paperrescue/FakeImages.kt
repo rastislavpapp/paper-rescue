@@ -31,6 +31,11 @@ class FakeImages : ContentProvider() {
 
     fun add(name: String, image: Bitmap): Uri = add(name) { pngOf(image) }
 
+    /** An image file with this [content]. */
+    fun add(name: String, content: ByteArray): Uri = add(name) {
+        File.createTempFile("image", null, context!!.cacheDir).apply { writeBytes(content) }
+    }
+
     /** Exactly the bytes that the app is given for an image. */
     fun bytes(uri: Uri): ByteArray = files.getValue(uri)().readBytes()
 

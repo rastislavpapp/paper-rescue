@@ -33,12 +33,15 @@ import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
 
 /**
- * Small versions of many images. Those in [selected] have a border. A long press on an image opens the menu that
- * [menuOf] gives for it. If that is null, a long press does the same as a tap.
+ * Small versions of many images. Those in [selected] have a border. With [labelOriginals], originals have a label.
+ *
+ * A long press on an image opens the menu that [menuOf] gives for it. If that is null, a long press does the same as a
+ * tap.
  */
 @Composable
 fun ImageGrid(
     images: List<KeptImage>,
+    labelOriginals: Boolean,
     selected: Set<String>,
     insets: PaddingValues,
     onClick: (name: String) -> Unit,
@@ -55,6 +58,7 @@ fun ImageGrid(
             WithMenu(menuOf?.invoke(image.name).orEmpty()) { openMenu ->
                 GridImage(
                     image = image,
+                    labeled = labelOriginals && image.isOriginal,
                     selected = image.name in selected,
                     onClick = { onClick(image.name) },
                     onLongClick = openMenu.takeIf { menuOf != null }
@@ -65,7 +69,13 @@ fun ImageGrid(
 }
 
 @Composable
-private fun GridImage(image: KeptImage, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+private fun GridImage(
+    image: KeptImage,
+    labeled: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?
+) {
     val shape = MaterialTheme.shapes.small
     Box(
         Modifier
@@ -81,7 +91,7 @@ private fun GridImage(image: KeptImage, selected: Boolean, onClick: () -> Unit, 
             )
     ) {
         Thumbnail(image, image.name, Modifier.matchParentSize().padding(4.dp))
-        if (image.isOriginal) {
+        if (labeled) {
             Text(
                 stringResource(R.string.original),
                 Modifier

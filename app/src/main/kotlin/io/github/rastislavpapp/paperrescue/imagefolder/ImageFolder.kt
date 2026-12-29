@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.rastislavpapp.paperrescue.common.OriginalCopy
-import io.github.rastislavpapp.paperrescue.common.writePng
+import io.github.rastislavpapp.paperrescue.common.pngOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,10 +48,22 @@ data class KeptImage(
     val isOriginal: Boolean
 )
 
+/** The [name] of an image in the image folder. [wasThere] is true if it was there before, so nothing was stored. */
+class KeptFile(val name: String, val wasThere: Boolean)
+
+/**
+ * The names that a coloring page and its original have in the image folder. [wereThere] is true if both were there
+ * before, so that nothing was stored.
+ */
+class KeptFiles(val coloringPage: String, val original: String, val wereThere: Boolean)
+
 /** What was in the image folder at the last look. [images] is "All images", newest first. */
 class FolderContents(val images: List<KeptImage>, val collections: List<ImageCollection>) {
 
     private val byName = images.associateBy { it.name }
+
+    /** "Originals": every image that a coloring page was made from, newest first. */
+    val originals: List<KeptImage> = images.filter { it.isOriginal }
 
     fun image(name: String): KeptImage? = byName[name]
     fun collection(id: String): ImageCollection? = collections.find { it.id == id }
@@ -97,29 +109,65 @@ class ImageFolder(private val context: Context) {
 
     suspend fun refresh() = alone { publish(look()) }
 
-    /** Keeps a coloring page and its original, in no collection. */
-    suspend fun keep(coloringPage: Bitmap, original: OriginalCopy): KeptImage = alone {
+    /** Keeps an image as it is, in no collection. If it is in the folder already, it is not stored again. */
+    suspend fun keep(image: OriginalCopy): KeptFile = alone {
         val before = look()
-        val names = unusedNames(original, before.files.keys)
+        val content = Content(image.file)
+        val there = before.imagesWith(content).firstOrNull()
+        val name = there ?: unusedName(image, before.files.keys)
+        store(if (there == null) mapOf(name to content) else emptyMap(), before)
+        KeptFile(name, wasThere = there != null)
+    }
+
+    /**
+     * Keeps a coloring page and its original, in no collection. An image that is in the folder already is not stored
+     * again, whatever its name there is.
+     */
+    suspend fun keep(coloringPage: Bitmap, original: OriginalCopy): KeptFiles = alone {
+        val before = look()
+        val page = Content(pngOf(coloringPage))
+        val sameOriginals = before.imagesWith(Content(original.file))
+        val samePages = before.imagesWith(page)
+        // Prefers two files that belong together, as the folder can hold duplicates from elsewhere.
+        val pageOfSame = samePages.find { before.list.originals[it] in sameOriginals }
+        val keptPage = pageOfSame ?: samePages.firstOrNull()
+        val keptOriginal = pageOfSame?.let(before.list.originals::get) ?: sameOriginals.firstOrNull()
+
+        val taken = before.files.keys
+        val names = when {
+            keptPage != null -> PairOfNames(keptOriginal ?: unusedName(original, taken), keptPage)
+            keptOriginal != null -> PairOfNames(keptOriginal, unusedColoringPageName(keptOriginal, taken))
+            else -> unusedNames(original, taken)
+        }
+        val new = buildMap {
+            if (keptOriginal == null) put(names.original, Content(original.file))
+            if (keptPage == null) put(names.coloringPage, page)
+        }
+        store(new, before) {
+            val list = before.list.withOriginal(names.coloringPage, names.original)
+            if (list != before.list) write(before, list)
+        }
+        KeptFiles(names.coloringPage, names.original, wereThere = new.isEmpty())
+    }
+
+    /** Creates all of the files, by name, and then runs [finish]. If anything fails, none of the files stay. */
+    private fun store(new: Map<String, Content>, look: Look, finish: () -> Unit = {}) {
         val created = mutableListOf<Uri>()
         try {
-            created += before.folder.create(newImageName()) { output ->
-                original.file.inputStream().use { it.copyTo(output) }
+            new.values.forEach { content ->
+                created += look.folder.create(newImageName()) { output -> content.open().use { it.copyTo(output) } }
             }
-            created += before.folder.create(newImageName()) { writePng(coloringPage, it) }
-            listOf(names.original, names.coloringPage).forEachIndexed { i, name ->
-                val renamed = before.folder.rename(created[i], name)
+            new.keys.forEachIndexed { i, name ->
+                val renamed = look.folder.rename(created[i], name)
                 created[i] = renamed.uri
                 renamed.checkName(name)
             }
-            val originals = before.list.originals + (names.coloringPage to names.original)
-            write(before, before.list.copy(originals = originals))
+            finish()
         } catch (e: Exception) {
-            created.forEach(before.folder::deleteIfPossible)
+            created.forEach(look.folder::deleteIfPossible)
             throw e
         }
         lookAgain()
-        KeptImage(names.coloringPage, created[1], "image/png", 0, names.original, isOriginal = false)
     }
 
     /**
@@ -197,6 +245,10 @@ class ImageFolder(private val context: Context) {
         fun checkExists(image: String) {
             if (image !in files) throw FileNotFoundException(image)
         }
+
+        /** The names of the images with exactly this [content]. */
+        fun imagesWith(content: Content): List<String> =
+            files.values.filter { it.isImage && folder.holds(it, content) }.map { it.name }
     }
 
     /** Reads the folder, and takes files that are gone out of the list. */
@@ -283,8 +335,7 @@ class ImageFolder(private val context: Context) {
     private fun publish(look: Look) {
         contents = FolderContents(
             look.files.values
-                // A dot hides a file. Android also puts one before the names of images in the trash.
-                .filter { it.type.startsWith("image/") && !it.name.startsWith(".") }
+                .filter { it.isImage }
                 .sortedWith(compareByDescending<FolderFile> { it.modified }.thenBy { it.name })
                 .map {
                     KeptImage(

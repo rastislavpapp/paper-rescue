@@ -91,7 +91,7 @@ class CollectionsTest : AppTest() {
         keepIn("Cars", "car.png")
         assertEquals(listOf("Cars", "Frozen"), collections().keys.toList())
 
-        convert(images.add("olaf.png", redImage()))
+        convert(images.add("olaf.png", tallerImage()))
         doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(listOf("Frozen", "Cars"), collections().keys.toList())
@@ -99,13 +99,14 @@ class CollectionsTest : AppTest() {
     }
 
     @Test
-    fun `keeping the same file after opening it again makes new images`() {
+    fun `adding the same file after opening it again finds it in the collection`() {
         useFolder()
         keepIn("Frozen", CASTLE)
         convert(images.add(CASTLE, redImage()))
         doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
-        assertEquals(listOf(CASTLE_PAGE, "castle-2-coloring-page.png"), collections()["Frozen"])
+        assertEquals(listOf(CASTLE_PAGE), collections()["Frozen"])
+        assertEquals(Message(R.string.added_some, 0, 1), model.message)
     }
 
     @Test
@@ -114,7 +115,7 @@ class CollectionsTest : AppTest() {
         keepIn("Frozen", CASTLE)
         folder.refusesWrites = true
 
-        convert(images.add("olaf.png", redImage()))
+        convert(images.add("olaf.png", tallerImage()))
         doAndWait { model.addTo(idOf("Frozen"), imagesToAdd()) }
 
         assertEquals(R.string.add_failed, model.message?.text)

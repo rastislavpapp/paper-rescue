@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 
-/** "All images", then all collections with the last used one first. */
+/** "All images", then "Originals" if there are any, then all collections with the last used one first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionsScreen(
@@ -48,6 +48,7 @@ fun CollectionsScreen(
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
     onAllImages: () -> Unit,
+    onOriginals: () -> Unit,
     onCollection: (id: String) -> Unit,
     onCreate: (name: String) -> Unit
 ) {
@@ -91,7 +92,14 @@ fun CollectionsScreen(
                 ListCard(stringResource(R.string.all_images), contents.images.size, onAllImages) {
                     Cover(image = null, icon = R.drawable.ic_image)
                 }
-             }
+            }
+            if (contents.originals.isNotEmpty()) {
+                item {
+                    ListCard(stringResource(R.string.originals), contents.originals.size, onOriginals) {
+                        Cover(image = null, icon = R.drawable.ic_image)
+                    }
+                }
+            }
             if (contents.collections.isEmpty()) {
                 item {
                     Text(
