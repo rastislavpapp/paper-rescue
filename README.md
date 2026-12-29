@@ -26,7 +26,8 @@ Needs JDK 21 or newer and the Android SDK.
 
 ## Releasing
 
-Push a tag with the new version. The app takes its version from it:
+Push a tag with the new version, on a commit of `main`. The app takes its
+version from it:
 
 ```
 git tag 0.2.0
