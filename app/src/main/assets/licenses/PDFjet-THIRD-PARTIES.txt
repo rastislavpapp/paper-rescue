@@ -1,0 +1,244 @@
+Third Parties
+
+This software includes machine extracted font metrics from 14 PostScript(R)
+AFM files that are covered by the following license:
+
+    ============================================================================
+    This file and the 14 PostScript(R) AFM files it accompanies may be used,
+    copied, and distributed for any purpose and without charge, with or
+    without modification, provided that all copyright notices are retained;
+    that the AFM files are not distributed without this file; that all
+    modifications to this file or any of the AFM files are prominently noted
+    in the modified file(s); and that this paragraph is not modified.
+    Adobe Systems has no responsibility or obligation to support the use of
+    the AFM files.
+
+
+This software is based in part on the work of the Independent JPEG Group that
+is covered by the following license:
+
+    ============================================================================
+    The authors make NO WARRANTY or representation, either express or implied,
+    with respect to this software, its quality, accuracy, merchantability, or
+    fitness for a particular purpose.  This software is provided "AS IS", and you,
+    its user, assume the entire risk as to its quality and accuracy.
+    
+    This software is copyright (C) 1991-1998, Thomas G. Lane.
+    All Rights Reserved except as specified below.
+    
+    Permission is hereby granted to use, copy, modify, and distribute this
+    software (or portions thereof) for any purpose, without fee, subject to these
+    conditions:
+    (1) If any part of the source code for this software is distributed, then this
+    README file must be included, with this copyright and no-warranty notice
+    unaltered; and any additions, deletions, or changes to the original files
+    must be clearly indicated in accompanying documentation.
+    (2) If only executable code is distributed, then the accompanying
+    documentation must state that "this software is based in part on the work of
+    the Independent JPEG Group".
+    (3) Permission for use of this software is granted only if the user accepts
+    full responsibility for any undesirable consequences; the authors accept
+    NO LIABILITY for damages of any kind.
+    
+    These conditions apply to any software derived from or based on the IJG code,
+    not just to the unmodified library.  If you use our work, you ought to
+    acknowledge us.
+    
+    Permission is NOT granted for the use of any IJG author's name or company name
+    in advertising or publicity relating to this software or products derived from
+    it.  This software may be referred to only as "the Independent JPEG Group's
+    software".
+    
+    We specifically permit and encourage the use of this software as the basis of
+    commercial products, provided that all warranty or liability claims are
+    assumed by the product vendor.
+
+
+This software contains MODIFIED code from the d-project that is
+covered by the following license:
+
+    ============================================================================
+    QRCode for Java
+    
+    Copyright (c) 2009 Kazuhiko Arase
+    
+    URL: http://www.d-project.com/
+    
+    Licensed under the MIT license:
+      http://www.opensource.org/licenses/mit-license.php
+    
+    The word "QR Code" is registered trademark of 
+    DENSO WAVE INCORPORATED
+      http://www.denso-wave.com/qrcode/faqpatent-e.html
+
+
+This software embeds, in every PDF/A document it writes, the ICC color profile
+"sRGB IEC61966-2-1 black scaled" of the International Color Consortium,
+unchanged, with its copyright notice tag:
+
+    ============================================================================
+    sRGB IEC61966-2-1 black scaled
+    Copyright International Color Consortium, 2009
+    https://www.color.org
+
+The ICC grants permission to use, copy and distribute its profiles for any
+purpose without fee, provided that the profile is not changed, including its
+copyright notice tag, and that the name of the ICC is not used in advertising
+or publicity without its written permission. The profiles are provided "AS
+IS", with no express or implied warranty.
+
+
+The tables of SASLprep, src/internal/saslprep/tables.go and SASLprepTables in
+the other ports, are written by util/gen-saslprep.py from the tables of RFC
+3454 and from the Unicode Character Database of Unicode 3.2,
+UnicodeData-3.2.0.txt and CompositionExclusions-3.2.0.txt, which are used
+under the following license:
+
+    ============================================================================
+    UNICODE LICENSE V3
+
+    COPYRIGHT AND PERMISSION NOTICE
+
+    Copyright © 1991-2026 Unicode, Inc.
+
+    NOTICE TO USER: Carefully read the following legal agreement. BY
+    DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+    SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+    TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+    DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of data files and any associated documentation (the "Data Files") or
+    software and any associated documentation (the "Software") to deal in the
+    Data Files or Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, and/or sell
+    copies of the Data Files or Software, and to permit persons to whom the
+    Data Files or Software are furnished to do so, provided that either (a)
+    this copyright and permission notice appear with all copies of the Data
+    Files or Software, or (b) this copyright and permission notice appear in
+    associated Documentation.
+
+    THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+    KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+    THIRD PARTY RIGHTS.
+
+    IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+    BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+    OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+    WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+    FILES OR SOFTWARE.
+
+    Except as contained in this notice, the name of a copyright holder shall
+    not be used in advertising or otherwise to promote the sale, use or other
+    dealings in these Data Files or Software without prior written
+    authorization of the copyright holder.
+
+The line breaks of Thai, Lao, Khmer and Burmese, DictionaryBreaks in the
+four ports, are a port of ICU's dictionary break engines
+(icu4c/source/common/dictbe.cpp and dictionarydata.cpp), Copyright (C) 2016
+and later: Unicode, Inc. and others, under the Unicode License V3 above. The
+word lists they read, in resources/fonts/world/ICUDictionaries, come
+unchanged from ICU, with their notices in license.txt beside them: the
+Unicode License V3; the Lao dictionary also under a BSD 2-clause license
+(Copyright (C) 2013 Brian Eugene Wilson, Robert Martin Campbell) and the
+Burmese one under a BSD 3-clause license (Copyright (c) 2013, LeRoy Benjamin
+Sharon). The general categories of the Java port (UnicodeCategories) are of
+Unicode 15.0, the characters of line break class SA of Unicode 18.0, and the
+mirrored characters of right-to-left text from BidiMirroring.txt: all from
+the Unicode Character Database, under the same license.
+
+The icons of the examples and the tests, the files named *_FILL0_* in
+resources/images/svg, are Material Symbols of Google,
+licensed under the Apache License, Version 2.0. A copy of the license is in
+resources/images/svg/LICENSE-2.0.txt.
+
+    ============================================================================
+    Material Symbols
+    Copyright Google LLC
+    https://github.com/google/material-design-icons
+    Licensed under the Apache License, Version 2.0
+
+
+All the fonts included in the project are licensed under the SIL Open Font License, Version 1.1.
+You can obtain a copy of the license at:
+http://scripts.sil.org/OFL
+
+
+This software includes, unmodified, the fonts in resources/fonts: IBM Plex
+Sans and Serif and Cascadia Mono, and, in resources/fonts/world, IBM Plex
+Sans Arabic, Sans Hebrew, Sans Thai, Sans JP, Sans KR, Sans SC and Sans TC,
+and Noto Sans Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Khmer, Lao,
+Malayalam, Myanmar, Oriya, Sinhala, Tamil and Telugu (Copyright Google Inc.
+and the Noto Project Authors).
+A font path names one of them, and the text of SVG images is drawn in them.
+They are licensed under the SIL Open Font License, Version 1.1, whose text,
+with the copyright of each, is beside each family, and goes with them
+wherever they are carried: IBM Plex Sans and Serif and Cascadia Mono in the
+Maven jar com.pdfjet:pdfjet, in the PDFjet.dll of the NuGet package PDFjet,
+built into Go programs and in the Swift product PDFjet; the fonts of
+resources/fonts/world in the Maven jar com.pdfjet:pdfjet-fonts-world, in
+the PDFjet.Fonts.World.dll of the NuGet package PDFjet.Fonts.World, built
+into Go programs by the package resources/fonts/world, and in the Swift
+product PDFjetFontsWorld. The test data in tests/fonts, which no package
+carries, has fonts under the same license, each with its license beside it:
+IBM Plex Math and Source Serif 4, which PDFjet no longer carries, IBM Plex
+Sans as .otf and .ttf, Cascadia Mono Regular as .ttf, Source Han Sans JP,
+and the variable fonts IBM Plex Sans, Source Sans 3 Italic and Fraunces.
+
+    ============================================================================
+    IBM Plex: Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+    Cascadia Mono: Copyright (c) 2019 - Present, Microsoft Corporation,
+        with Reserved Font Name Cascadia Code.
+
+    This Font Software is licensed under the SIL Open Font License, Version 1.1.
+    This license is available with a FAQ at: https://openfontlicense.org
+
+
+The examples include, unmodified, fonts that no package of PDFjet carries,
+in examples/fonts, each with its license beside it: IBM Plex Sans Regular,
+version 3.005, IBM's TrueType edition, which Example_07 uses; IBM Plex Sans
+as one variable font, version 3.201, which Example_86 uses; Source Serif 4
+Roman and Italic as variable fonts, version 4.005, which Example_17 uses;
+and Noto Sans Devanagari and Noto Sans Khmer, version 2.001, which
+Example_52 uses.
+
+    ============================================================================
+    IBM Plex: Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+    Source Serif 4: Copyright 2014 - 2023 Adobe (http://www.adobe.com/),
+        with Reserved Font Name 'Source'.
+    Noto Sans Devanagari: Copyright 2015 Google Inc. All Rights Reserved.
+    Noto Sans Khmer: Copyright 2016 Google Inc. All Rights Reserved.
+
+    This Font Software is licensed under the SIL Open Font License, Version 1.1.
+    This license is available with a FAQ at: https://openfontlicense.org
+
+The .NET and Go versions of Example_52 shape with a package of their own,
+which their package managers fetch and no package of PDFjet includes or
+needs: HarfBuzzSharp (MIT License), in examples/Example_52/Example_52.csproj,
+and go-text/typesetting (the Unlicense or BSD-3-Clause), in the module of
+src/examples/example52.
+
+
+This software includes the Universal Declaration of Human Rights in Hindi and
+in Khmer, in resources/data/udhr, from the UDHR in Unicode project
+(github.com/eric-muller/udhr), the translations of the Office of the United
+Nations High Commissioner for Human Rights (OHCHR), which may be reproduced
+freely.
+
+
+This software includes data of the Washington State Department of Licensing,
+Electric Vehicle Population Data (https://data.wa.gov/d/f6w7-q2d2), in
+resources/data: Electric_Vehicle_Population_10_Pages.csv, a part of it, and
+Electric_Vehicles_by_Model_Year.csv, counts made from it. Both are licensed
+under the Open Data Commons Open Database License (ODbL) 1.0,
+https://opendatacommons.org/licenses/odbl/1-0/, as the data they come from.
+
+
+This software includes data of the World Bank, World Development Indicators
+(SP.DYN.LE00.IN, SP.DYN.TFRT.IN and the region of each country), in
+resources/data/life-expectancy-and-fertility-2023.txt and the chart drawn from
+it in resources/images/svg/d3-life-expectancy-by-region.svg, licensed under the
+Creative Commons Attribution 4.0 International License (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/.
