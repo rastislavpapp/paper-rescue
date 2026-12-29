@@ -3,7 +3,7 @@
 An Android app that turns a colored image into a printed coloring page in a
 few taps.
 
-Free and open source. No ads, no login, no generative AI.
+Free and open source. No ads, no login, no AI-generated content.
 
 Everything happens on the phone. Images leave it only when you print or share
 them.
