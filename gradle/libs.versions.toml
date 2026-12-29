@@ -18,6 +18,8 @@ navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref =
 core-ktx = "androidx.core:core-ktx:1.20.0"
 # Writes the PDF file that Android's print system takes.
 pdfjet = "com.pdfjet:pdfjet:9.2.7"
+# Zooms and moves the full-screen image as the fingers do.
+zoomable = "net.engawapg.lib:zoomable:2.17.0"
 # Reads and writes the list of collections.
 kotlinx-serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 
@@ -25,6 +27,8 @@ junit = "junit:junit:4.13.2"
 # Runs Android code on the computer, so the tests need no phone or emulator.
 robolectric = "org.robolectric:robolectric:4.18.1"
 test-core = "androidx.test:core:1.7.0"
+# Taps and looks at what is on screen. The Compose BOM sets its version.
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

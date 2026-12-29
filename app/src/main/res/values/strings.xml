@@ -29,6 +29,7 @@
     <string name="add_to_collection">Add to collection</string>
     <string name="shared_image">Shared image</string>
     <string name="show_original">Show original</string>
+    <string name="show_full_screen">Show full screen</string>
 
     <string name="photos_on_phone">Photos on this phone</string>
     <string name="camera">Camera</string>
