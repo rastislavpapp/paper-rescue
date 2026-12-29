@@ -10,9 +10,16 @@ package io.github.rastislavpapp.paperrescue
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import io.github.rastislavpapp.paperrescue.cropping.Corner
+import io.github.rastislavpapp.paperrescue.cropping.Corners
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,8 +208,8 @@ class ImageSourcesTest : AppTest() {
         useFolder()
         model.showImageSources()
         val photo = takePhoto(redImage())
-        waitUntil { imageOnScreen != null }
         assertFalse(model.imageSourcesShown)
+        crop(Corners.WHOLE)
         assertEquals(emptySet<String>(), folder.names)
 
         doAndWait { model.save(newColoringPage()) }
@@ -210,8 +217,96 @@ class ImageSourcesTest : AppTest() {
         assertEquals(setOf("image.png", "image-coloring-page.png", LIST), folder.names)
         assertArrayEquals(photo, folder.bytes("image.png"))
         model.back()
+        model.back()
         assertEquals(listOf(Screen.Start), model.screens)
         assertEquals(0, cachedCopies().size)
+    }
+
+    @Test
+    fun `only the chosen part of a photo is converted, but the whole photo is kept as the original`() {
+        useFolder()
+        val photo = takePhoto(createBitmap(100, 4).apply { eraseColor(Color.RED) })
+        crop(corners(right = 0.5f, bottom = 0.25f))
+
+        // The part is 50 x 1 pixels, and the photo 100 x 4.
+        val page = imageOnScreen!!
+        assertEquals(50f, page.width.toFloat() / page.height, 1f)
+        doAndWait { model.save(newColoringPage()) }
+        assertArrayEquals(photo, folder.bytes("image.png"))
+    }
+
+    @Test
+    fun `Back from the coloring page returns to the photo, to crop it differently`() {
+        takePhoto(redImage())
+        val cropping = model.screens
+        crop(corners(right = 0.5f))
+
+        model.back()
+        assertEquals(cropping, model.screens)
+        crop(corners(right = 0.6f))
+
+        assertEquals(cropping, model.screens.dropLast(1))
+        assertEquals(1, cachedCopies().size)
+    }
+
+    @Test
+    fun `a second tap on Continue does nothing`() {
+        takePhoto(redImage())
+        val photo = model.screen as Screen.Crop
+        model.makeColoringPage(photo, corners(right = 0.5f))
+        val screens = model.screens
+
+        model.makeColoringPage(photo, Corners.WHOLE)
+
+        assertEquals(screens, model.screens)
+    }
+
+    @Test
+    fun `leaving a photo without using it deletes it`() {
+        takePhoto(redImage())
+        waitUntil { cropOnScreen != null }
+
+        model.back()
+
+        assertEquals(listOf(Screen.Start), model.screens)
+        assertEquals(0, cachedCopies().size)
+    }
+
+    @Test
+    fun `a TV in the photo is suggested as the part to use`() {
+        val tv = Rect(100, 80, 260, 170)
+        val frame = Rect(tv).apply { inset(-6, -6) }
+        takePhoto(createBitmap(400, 300).apply {
+            eraseColor(Color.GRAY)
+            Canvas(this).run {
+                drawRect(frame, Paint().apply { color = Color.BLACK })
+                drawRect(tv, Paint().apply { color = Color.YELLOW })
+            }
+        })
+        waitUntil { cropOnScreen != null }
+
+        // How exactly it fits is not what this is about.
+        assertEquals(tv.width() * tv.height() / (400f * 300f), cropOnScreen!!.corners.area, 0.02f)
+    }
+
+    @Test
+    fun `without a TV in the photo, the whole photo is suggested`() {
+        takePhoto(createBitmap(400, 300).apply { eraseColor(Color.GRAY) })
+        waitUntil { cropOnScreen != null }
+
+        assertEquals(Corners.WHOLE, cropOnScreen!!.corners)
+    }
+
+    @Test
+    fun `the chosen part is still there after Back from the coloring page`() {
+        takePhoto(redImage())
+        waitUntil { cropOnScreen != null }
+        cropOnScreen!!.choose(corners(right = 0.5f))
+        crop(cropOnScreen!!.corners)
+
+        model.back()
+
+        assertEquals(corners(right = 0.5f), cropOnScreen!!.corners)
     }
 
     @Test
@@ -238,7 +333,7 @@ class ImageSourcesTest : AppTest() {
         }
 
         model.photoTaken(true)
-        waitUntil { imageOnScreen != null }
+        waitUntil { cropOnScreen != null }
 
         assertEquals(1, opened)
     }
@@ -349,6 +444,17 @@ class ImageSourcesTest : AppTest() {
         model.photoTaken(true)
         return photo
     }
+
+    /** The user chooses the part of the photo between [corners], and the coloring page appears. */
+    private fun crop(corners: Corners) {
+        waitUntil { cropOnScreen != null }
+        model.makeColoringPage(model.screen as Screen.Crop, corners)
+        waitUntil { imageOnScreen != null }
+    }
+
+    /** From the top left corner of the photo to [right] and [bottom], as shares of its width and height. */
+    private fun corners(right: Float = 1f, bottom: Float = 1f) =
+        Corners(listOf(Corner(0f, 0f), Corner(right, 0f), Corner(right, bottom), Corner(0f, bottom)))
 
     /** What the camera app does with the address it is given. */
     private fun write(address: Uri, image: Bitmap): ByteArray {

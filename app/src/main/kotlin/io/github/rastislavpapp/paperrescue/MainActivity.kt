@@ -45,6 +45,7 @@ import io.github.rastislavpapp.paperrescue.ui.ChooseCollectionDialog
 import io.github.rastislavpapp.paperrescue.ui.ChooseImageScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionScreen
 import io.github.rastislavpapp.paperrescue.ui.CollectionsScreen
+import io.github.rastislavpapp.paperrescue.ui.CropScreen
 import io.github.rastislavpapp.paperrescue.ui.DeleteImagesDialog
 import io.github.rastislavpapp.paperrescue.ui.ImageScreen
 import io.github.rastislavpapp.paperrescue.ui.ImageSources
@@ -171,6 +172,19 @@ class MainActivity : ComponentActivity() {
                     onBack = ::back
                 )
                 CollectionChoice(ImagesToAdd.SharedImage(screen))
+            }
+
+            is Screen.Crop -> {
+                val crop: CropViewModel = viewModel(factory = model.cropFactory(screen))
+                CropScreen(
+                    photo = crop.photo?.image,
+                    corners = crop.corners,
+                    tv = crop.photo?.tv,
+                    snackbars = snackbars,
+                    onBack = ::back,
+                    onCorners = crop::choose,
+                    onContinue = { model.makeColoringPage(screen, crop.corners) }
+                )
             }
 
             // Once kept, it is shown as the kept image, without its view model and image going.

@@ -93,6 +93,13 @@
     <string name="no_camera">V telefonu není žádná aplikace pro focení.</string>
     <string name="no_browser">V telefonu není žádný prohlížeč.</string>
 
+    <string name="crop">Oříznout</string>
+    <string name="crop_by_hand">Přetáhněte rohy k tomu, co chcete vybarvit.</string>
+    <string name="crop_tv_found">Televize nalezena. Pokud rohy nesedí, přetáhněte je.</string>
+    <string name="whole_photo">Celá fotka</string>
+    <string name="only_tv">Jen televize</string>
+    <string name="continue_on">Pokračovat</string>
+
     <string name="menu">Nabídka</string>
     <string name="more">Další možnosti</string>
     <string name="back">Zpět</string>

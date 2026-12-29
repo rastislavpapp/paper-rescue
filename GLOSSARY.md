@@ -21,6 +21,10 @@ The image shown beside the name of a collection. It is always one from that coll
 first. An empty collection has none.
 _Avoid_: Thumbnail, icon, title image
 
+**Crop**:
+To choose the part of a photo to use, by its four corners, and straighten it into a rectangle. The original stays whole.
+_Avoid_: Trim, cut, scan
+
 **Image**:
 Any drawing, photo or other still graphic the app handles, whether the user brought it in or an activity made it.
 _Avoid_: Picture, photo

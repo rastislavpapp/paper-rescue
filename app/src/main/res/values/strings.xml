@@ -98,6 +98,13 @@
     <string name="no_camera">No camera app found on this phone.</string>
     <string name="no_browser">No browser found on this phone.</string>
 
+    <string name="crop">Crop</string>
+    <string name="crop_by_hand">Drag the corners to what you want to color.</string>
+    <string name="crop_tv_found">Found a TV. Drag the corners if they are off.</string>
+    <string name="whole_photo">Whole photo</string>
+    <string name="only_tv">Only the TV</string>
+    <string name="continue_on">Continue</string>
+
     <string name="menu">Menu</string>
     <string name="more">More options</string>
     <string name="back">Back</string>

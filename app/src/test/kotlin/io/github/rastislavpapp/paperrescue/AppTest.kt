@@ -52,6 +52,14 @@ abstract class AppTest {
             return ViewModelProvider.create(store)[ImageViewModel::class].image
         }
 
+    /** The photo on screen and the part of it chosen so far, null while the photo is being prepared. */
+    protected val cropOnScreen: CropViewModel?
+        get() {
+            showScreens()
+            val store = screenStores[model.screen] ?: return null
+            return ViewModelProvider.create(store)[CropViewModel::class].takeIf { it.photo != null }
+        }
+
     /** The shared image on screen, as the screen hands it over for keeping. */
     protected fun sharedImage() = ImagesToAdd.SharedImage(model.screen as Screen.Shared)
 
@@ -70,10 +78,15 @@ abstract class AppTest {
     private fun showScreens() {
         (screenStores.keys - model.screens.toSet()).forEach { screenStores.remove(it)!!.clear() }
         val screen = model.screen
-        val factory = model.imageFactory(screen) ?: return
-        screenStores.getOrPut(screen) {
-            ViewModelStore().also { ViewModelProvider.create(it, factory)[ImageViewModel::class] }
+        if (screen in screenStores) return
+        val store = ViewModelStore()
+        if (screen is Screen.Crop) {
+            ViewModelProvider.create(store, model.cropFactory(screen))[CropViewModel::class]
+        } else {
+            val factory = model.imageFactory(screen) ?: return
+            ViewModelProvider.create(store, factory)[ImageViewModel::class]
         }
+        screenStores[screen] = store
     }
 
     protected fun convert(image: Uri) {

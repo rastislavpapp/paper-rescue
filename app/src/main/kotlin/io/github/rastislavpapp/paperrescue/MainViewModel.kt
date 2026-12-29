@@ -30,6 +30,8 @@ import io.github.rastislavpapp.paperrescue.common.OriginalCopy
 import io.github.rastislavpapp.paperrescue.common.PageProgress
 import io.github.rastislavpapp.paperrescue.common.pngOf
 import io.github.rastislavpapp.paperrescue.common.toColoringPage
+import io.github.rastislavpapp.paperrescue.cropping.Corners
+import io.github.rastislavpapp.paperrescue.cropping.cropped
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderContents
 import io.github.rastislavpapp.paperrescue.imagefolder.FolderUnreachable
 import io.github.rastislavpapp.paperrescue.imagefolder.ImageCollection
@@ -46,6 +48,12 @@ import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 import java.io.IOException
 
+/**
+ * The longer side, in pixels, of a photo on the screen for cropping. That is enough to see it and to find a TV in it. The
+ * coloring page is made from a larger one.
+ */
+private const val PHOTO_TO_CROP_SIDE = 2000
+
 sealed interface Screen {
     data object Start : Screen
 
@@ -60,8 +68,11 @@ sealed interface Screen {
     /** An image that another app shared, as it is. */
     data class Shared(override val copy: OriginalCopy) : NewImage
 
-    /** A new coloring page, made from [copy]. */
-    data class Result(override val copy: OriginalCopy) : NewImage
+    /** A photo that the user just took, to choose the part of it to use. */
+    data class Crop(override val copy: OriginalCopy) : NewImage
+
+    /** A new coloring page, made from the part of [copy] between [corners]. */
+    data class Result(override val copy: OriginalCopy, val corners: Corners = Corners.WHOLE) : NewImage
 
     data object Collections : Screen
     data object AllImages : Screen
@@ -126,7 +137,7 @@ class MainViewModel(
         get() = _screens
         private set(value) {
             val closed = (_screens - value.toSet()).filterIsInstance<Screen.NewImage>()
-            // A shared image and its coloring page use the same copy.
+            // A shared image or a photo uses the same copy as its coloring page.
             val stillUsed = value.filterIsInstance<Screen.NewImage>().map { it.copy }
             (closed.map { it.copy } - stillUsed.toSet()).forEach(::release)
             keptImages -= closed.toSet()
@@ -273,11 +284,11 @@ class MainViewModel(
     }
 
     /** Makes a coloring page of [original]. Its screen converts it, see [imageFactory]. */
-    fun open(original: Uri) = open(originalCopies.prepare(original))
+    fun open(original: Uri) = openNew(Screen.Result(originalCopies.prepare(original)))
 
-    private fun open(original: OriginalCopy) {
+    private fun openNew(screen: Screen.NewImage) {
         choosingImage = false
-        screens = listOf(Screen.Start, Screen.Result(original))
+        screens = listOf(Screen.Start, screen)
     }
 
     /**
@@ -297,12 +308,18 @@ class MainViewModel(
         }
     }
 
-    /** Makes a coloring page of the photo, unless the user [took] none. */
+    /** Asks which part of the photo to use, unless the user [took] none. The answer goes to [makeColoringPage]. */
     fun photoTaken(took: Boolean) {
         // Null if Android closed the app while the camera was open. The photo is lost then.
         val taken = photo ?: return
         photo = null
-        if (took) open(taken) else taken.delete()
+        if (took) openNew(Screen.Crop(taken)) else taken.delete()
+    }
+
+    /** Makes a coloring page of the photo's part between [corners]. Back returns to choosing the part. */
+    fun makeColoringPage(photo: Screen.Crop, corners: Corners) {
+        // A second tap can come before the screen of the coloring page covers the photo.
+        if (screen == photo) screens = screens + Screen.Result(photo.copy, corners)
     }
 
     /** Makes a coloring page of the shared image. Back returns to that image. */
@@ -475,11 +492,12 @@ class MainViewModel(
         screens = screens.takeWhile { it != kept } + kept
     }
 
-    /** Makes the view model that prepares the image [screen] shows, or null if it shows none. */
+    /** Makes the view model that prepares the image [screen] shows, or null if it shows none. See also [cropFactory]. */
     fun imageFactory(screen: Screen): ViewModelProvider.Factory? = when (screen) {
         is Screen.Result -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) { report ->
             report(PageProgress())
-            toColoringPage(load(screen.copy), report)
+            val part = load(screen.copy).cropped(screen.corners, ImageLoader.A4_LONG_SIDE_AT_300_DPI)
+            toColoringPage(part, report)
         }
         is Screen.Shared -> ImageViewModel.factory(onFailed = { couldNotOpen(screen) }) { load(screen.copy) }
         is Screen.Kept -> {
@@ -492,9 +510,13 @@ class MainViewModel(
         else -> null
     }
 
-    private fun load(copy: OriginalCopy): Bitmap {
+    /** Makes the view model that opens the photo on [screen] and looks for a TV in it. */
+    fun cropFactory(screen: Screen.Crop): ViewModelProvider.Factory =
+        CropViewModel.factory(onFailed = { couldNotOpen(screen) }) { load(screen.copy, PHOTO_TO_CROP_SIDE) }
+
+    private fun load(copy: OriginalCopy, maxSide: Int = ImageLoader.A4_LONG_SIDE_AT_300_DPI): Bitmap {
         copy.make()
-        return ImageLoader.load(context, Uri.fromFile(copy.file), maxSide = ImageLoader.A4_LONG_SIDE_AT_300_DPI)
+        return ImageLoader.load(context, Uri.fromFile(copy.file), maxSide)
     }
 
     private fun couldNotOpen(screen: Screen) {
