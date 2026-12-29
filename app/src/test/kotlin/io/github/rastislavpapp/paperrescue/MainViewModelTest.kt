@@ -7,8 +7,6 @@
 
 package io.github.rastislavpapp.paperrescue
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class MainViewModelTest : AppTest() {
@@ -43,26 +40,6 @@ class MainViewModelTest : AppTest() {
     }
 
     @Test
-    fun `a shared image is opened only once, so a rotation does not bring it back`() {
-        val shared = images.add("shared", redImage())
-        model.openSharedImage(shared)
-        waitUntil { imageOnScreen != null }
-        val result = model.screen
-
-        model.openSharedImage(shared)
-
-        assertSame(result, model.screen)
-        assertTrue(model.openedByShare)
-    }
-
-    @Test
-    fun `Back from a shared image leaves the app, so the start screen is not on its way`() {
-        model.openSharedImage(images.add("shared", redImage()))
-
-        assertEquals(listOf(model.screen), model.backStack)
-    }
-
-    @Test
     fun `two results of the same image are different screens`() {
         val image = images.add("image", redImage())
         model.open(image)
@@ -72,23 +49,6 @@ class MainViewModelTest : AppTest() {
         assertNotEquals(first, model.screen)
         assertNotEquals(first.toString(), model.screen.toString())
         assertFalse(first.toString().contains("@"))
-    }
-
-    @Test
-    fun `a shared image that cannot be opened is no longer what Back leaves`() {
-        model.openSharedImage(images.addBroken("broken"))
-        waitUntil { model.screen == Screen.Start }
-
-        assertFalse(model.openedByShare)
-    }
-
-    @Test
-    fun `sharing without an image shows a message`() {
-        model.openSharedImage(null)
-
-        assertEquals(Screen.Start, model.screen)
-        assertEquals(R.string.open_failed, model.message?.text)
-        assertFalse(model.openedByShare)
     }
 
     @Test
@@ -136,7 +96,7 @@ class MainViewModelTest : AppTest() {
         assertEquals("castle-coloring-page.png", model.keptAs(result))
         assertSame(coloringPage.image, imageOnScreen)
         assertEquals(setOf("castle.png", "castle-coloring-page.png", "collections.json"), folder.names)
-        assertEquals(R.string.saved, model.message?.text)
+        assertEquals(R.string.already_saved, model.message?.text)
     }
 
     @Test
@@ -157,7 +117,7 @@ class MainViewModelTest : AppTest() {
     @Test
     fun `if one name is taken, both files get the same number`() {
         useFolder()
-        folder.gain("Castle-Coloring-Page.png", redImage())
+        folder.gain("Castle-Coloring-Page.png", tallerImage())
         convert(images.add("castle.jpg", redImage()))
 
         doAndWait { model.save(newColoringPage()) }
@@ -184,9 +144,6 @@ class MainViewModelTest : AppTest() {
 
         assertEquals(0, cachedCopies().size)
     }
-
-    private fun cachedCopies() =
-        File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "originals").list()!!.toList()
 
     @Test
     fun `Back while the original is still being copied leaves no copy behind`() {

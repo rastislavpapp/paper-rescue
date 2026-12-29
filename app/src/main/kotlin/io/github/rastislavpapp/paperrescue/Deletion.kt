@@ -18,8 +18,14 @@ class Deletion(
     private val contents: FolderContents,
     val withOriginals: Boolean = false
 ) {
-    /** The originals of the coloring pages among [images], without those that are among [images] themselves. */
-    val originals: Set<String> = images.mapNotNull { contents.image(it)?.original }.toSet() - images
+    /**
+     * The originals that can go with the coloring pages among [images]. Leaves out those that are among [images]
+     * themselves, and those that another coloring page still uses.
+     */
+    val originals: Set<String> = run {
+        val (deleted, staying) = contents.images.partition { it.name in images }
+        deleted.mapNotNull { it.original }.toSet() - images - staying.mapNotNull { it.original }.toSet()
+    }
 
     /** Everything that goes if the user agrees. */
     val files: Set<String> = if (withOriginals) images + originals else images

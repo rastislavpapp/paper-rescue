@@ -26,24 +26,29 @@ class OriginalCopies(private val context: Context) {
         mkdirs()
     }
 
-    /** A place for one copy, still empty. */
-    fun prepare() = OriginalCopy(context, File(folder, UUID.randomUUID().toString()))
+    /** A place for the copy of [image], still empty. */
+    fun prepare(image: Uri) = OriginalCopy(context, image, File(folder, UUID.randomUUID().toString()))
 }
 
 /**
- * The app's own copy of one original, in [file]. There is no file until [copyFrom] makes it. Call [delete] once nothing
- * needs it anymore.
+ * The app's own copy of [image], in [file]. The file is complete once [make] returns. Call [delete] once nothing needs
+ * it anymore.
  */
-class OriginalCopy(private val context: Context, val file: File) {
+class OriginalCopy(private val context: Context, private val image: Uri, val file: File) {
 
     /** The file name the image came with, if any. */
     var name: String? = null
         private set
 
-    /** Set by [delete], which can come while [copyFrom] is still at work. */
+    /** Set by [delete], which can come while [make] is still at work. */
     private var deleted = false
 
-    fun copyFrom(image: Uri) {
+    @Volatile
+    private var made = false
+
+    /** Copies the image, once however often it is called: a shared image and its coloring page use the same copy. */
+    fun make() {
+        if (made) return
         name = nameOf(image)
         val input = context.contentResolver.openInputStream(image) ?: throw IOException("Cannot read $image")
         input.use { from ->
@@ -55,6 +60,7 @@ class OriginalCopy(private val context: Context, val file: File) {
         }
         // Deleted while copying: what the copy wrote since must go too.
         synchronized(this) { if (deleted) file.delete() }
+        made = true
     }
 
     fun delete() = synchronized(this) {

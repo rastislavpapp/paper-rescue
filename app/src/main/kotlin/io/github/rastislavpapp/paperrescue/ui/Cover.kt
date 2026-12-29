@@ -23,8 +23,8 @@ import io.github.rastislavpapp.paperrescue.R
 import io.github.rastislavpapp.paperrescue.imagefolder.KeptImage
 
 /**
- * What a list shows beside the name of a collection or of "All images": the cover, or [icon] if [image] is null.
- * Screen readers skip it, as the name says enough.
+ * What a list shows beside the name of a collection, of "All images" or of "Originals": the cover, or [icon] if [image]
+ * is null. Screen readers skip it, as the name says enough.
  */
 @Composable
 fun Cover(image: KeptImage?, @DrawableRes icon: Int = R.drawable.ic_collections) {

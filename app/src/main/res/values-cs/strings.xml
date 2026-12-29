@@ -18,6 +18,7 @@
     <string name="share">Sdílet</string>
 
     <string name="add_to_collection">Přidat do kolekce</string>
+    <string name="shared_image">Sdílený obrázek</string>
     <string name="show_original">Zobrazit originál</string>
 
     <string name="collections">Kolekce</string>
@@ -34,6 +35,8 @@
     <string name="all_images">Všechny obrázky</string>
     <string name="all_images_empty">Ve složce s obrázky zatím nic není.</string>
     <string name="original">Originál</string>
+    <string name="originals">Originály</string>
+    <string name="originals_empty">Ve složce s obrázky nejsou žádné originály.</string>
     <string name="select_images">Vybrat obrázky</string>
     <string name="select_all">Vybrat vše</string>
     <string name="selected_count">Vybráno: %1$d</string>
@@ -62,6 +65,7 @@
     <string name="cancel">Zrušit</string>
 
     <string name="saved">Uloženo</string>
+    <string name="already_saved">Už je uloženo</string>
     <string name="open_failed">Obrázek se nepodařilo otevřít.</string>
     <string name="print_failed">Stránku se nepodařilo vytisknout.</string>
     <string name="print_image_failed">Obrázek „%1$s“ se nepodařilo přečíst, proto se nic nevytisklo.</string>

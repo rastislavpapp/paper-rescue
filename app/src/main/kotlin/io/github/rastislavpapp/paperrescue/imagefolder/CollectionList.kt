@@ -45,8 +45,9 @@ data class ImageCollection(
  * What the app remembers about the images in the image folder: the collections they are in, and which image is the
  * original of which coloring page. It is stored in the same folder, as collections.json. Images go by their file names.
  *
- * The last used collection is first in [collections]. [originals] maps a coloring page to its original. [pastOriginals]
- * are originals whose coloring page is gone, and may be missing from the file.
+ * The last used collection is first in [collections]. [originals] maps a coloring page to its original, and several can
+ * have the same one. [pastOriginals] are originals whose coloring page is gone or got another original, and may be
+ * missing from the file.
  */
 @Serializable
 internal data class CollectionList(
@@ -63,6 +64,20 @@ internal data class CollectionList(
             originals = paired.filter { it.value in existing }.associate { it.toPair() },
             collections = collections.map { it.withImages(it.images.filter(existing::contains)) },
             pastOriginals = (pastOriginals + unpaired.map { it.value }).filter(existing::contains).toSet()
+        )
+    }
+
+    /**
+     * The same list with [original] as the original of [coloringPage]. If the page had another one, that one moves to
+     * [pastOriginals]. An image is never its own original.
+     */
+    fun withOriginal(coloringPage: String, original: String): CollectionList {
+        // The conversion can leave an image as it was, for example a blank one.
+        if (coloringPage == original) return this
+        val replaced = originals[coloringPage]?.takeIf { it != original }
+        return copy(
+            originals = originals + (coloringPage to original),
+            pastOriginals = pastOriginals + listOfNotNull(replaced)
         )
     }
 

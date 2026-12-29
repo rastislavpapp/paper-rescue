@@ -33,6 +33,11 @@ _Avoid_: Library, storage
 The image a coloring page or other result was made from, exactly as the user brought it in.
 _Avoid_: Source, input
 
+**Originals**:
+The list of every original in the image folder, including those whose coloring page is gone. The app fills it by itself,
+so it is not a collection. An image that was only saved is not in it.
+_Avoid_: Sources, original images
+
 **Page**:
 One side of paper as it will be printed, holding one or more images.
 _Avoid_: Sheet, printout
