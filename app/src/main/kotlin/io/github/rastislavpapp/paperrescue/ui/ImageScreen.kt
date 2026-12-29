@@ -8,7 +8,7 @@
 package io.github.rastislavpapp.paperrescue.ui
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,10 +33,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +48,7 @@ import io.github.rastislavpapp.paperrescue.common.PageProgress
 
 /**
  * One image and what to do with it: [actions] are buttons under it, and [menu] is behind ⋮. [image] is null while it is
- * being made or opened, and [progress] tells how far that is, if known.
+ * being made or opened, and [progress] tells how far that is, if known. A tap on the image shows it full screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +61,11 @@ fun ImageScreen(
     progress: PageProgress? = null,
     menu: List<Action> = emptyList()
 ) {
+    var fullScreen by rememberSaveable { mutableStateOf(false) }
+    if (fullScreen && image != null) {
+        FullScreenImage(image, title, snackbars, onClose = { fullScreen = false })
+        return
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -86,12 +93,12 @@ fun ImageScreen(
             } else if (maxWidth > maxHeight) {
                 // A phone on its side has no room for buttons under the image.
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    WholeImage(image, title, Modifier.weight(1f).fillMaxHeight())
+                    WholeImage(image, title, onClick = { fullScreen = true }, Modifier.weight(1f).fillMaxHeight())
                     Buttons(actions, Modifier.weight(1f))
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    WholeImage(image, title, Modifier.weight(1f).fillMaxWidth())
+                    WholeImage(image, title, onClick = { fullScreen = true }, Modifier.weight(1f).fillMaxWidth())
                     Buttons(actions, Modifier.fillMaxWidth())
                 }
             }
@@ -100,11 +107,12 @@ fun ImageScreen(
 }
 
 @Composable
-private fun WholeImage(image: Bitmap, description: String, modifier: Modifier) {
+private fun WholeImage(image: Bitmap, description: String, onClick: () -> Unit, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        Image(
-            bitmap = remember(image) { image.asImageBitmap() },
-            contentDescription = description
+        ImageOnWhite(
+            image,
+            description,
+            Modifier.clickable(onClickLabel = stringResource(R.string.show_full_screen), onClick = onClick)
         )
     }
 }

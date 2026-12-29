@@ -126,12 +126,15 @@ dependencies {
     implementation(libs.navigation3.ui)
     implementation(libs.core.ktx)
     implementation(libs.pdfjet)
+    implementation(libs.zoomable)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(testFixtures(project(":coloringpage")))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
 }
 
 // Kotlin is compiled by AGP's built-in Kotlin support, so no Kotlin Android
