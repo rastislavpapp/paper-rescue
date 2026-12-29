@@ -50,8 +50,26 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          # Builds from scratch, so nothing that another build left in the cache gets into a release.
+          # Compiles from scratch, so nothing that another build compiled gets into a release.
           cache-disabled: true
+
+      # Downloading everything for each release made Maven Central refuse with status 429. These two take the downloads
+      # of an earlier build of main, and Gradle fetches only what is missing. The paths must be the same as in build.yml.
+      - name: Restore the downloads of Gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/*
+            !~/.gradle/caches/modules-2/*.lock
+          key: gradle-downloads-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: gradle-downloads-
+
+      - name: Restore the downloads of Robolectric
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
 
       - name: Test
         run: ./gradlew test lintDebug

@@ -21,5 +21,38 @@ jobs:
       # which setup-gradle has done on every run since v4.
       - uses: gradle/actions/setup-gradle@v6
 
+      # Robolectric downloads Android itself, past Gradle, so the cache of setup-gradle does not have it.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
+
       # The release build is here because only it shrinks the code, which a new library can break.
       - run: ./gradlew assembleDebug assembleRelease test lintDebug
+
+      # The release workflow starts from these downloads. It can read only the caches of the main branch, not those of
+      # earlier tags.
+      - name: Look for the downloads in the cache
+        id: downloads
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/*
+            !~/.gradle/caches/modules-2/*.lock
+          key: gradle-downloads-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          lookup-only: true
+
+      # A running Gradle could still be writing to the folder.
+      - run: ./gradlew --stop
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+
+      - name: Save the downloads for the release workflow
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/*
+            !~/.gradle/caches/modules-2/*.lock
+          key: gradle-downloads-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
